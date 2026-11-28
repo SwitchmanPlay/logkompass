@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1363553,
-  "distinct_ips": 8639
+  "events": 1383054,
+  "distinct_ips": 8699
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 493135
+   "n": 502572
   },
   {
    "kind": "cowrie_session",
-   "n": 294773
+   "n": 298185
   },
   {
    "kind": "cowrie_connect",
-   "n": 294766
+   "n": 298178
   },
   {
    "kind": "cowrie_login_success",
-   "n": 279383
+   "n": 282613
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 1496
+   "n": 1506
   }
  ],
  "top_ips": [
@@ -41,7 +41,7 @@
   },
   {
    "ip": "92.118.39.71",
-   "n": 32107,
+   "n": 33670,
    "country": "US",
    "as_org": "Unmanaged Ltd"
   },
@@ -64,6 +64,12 @@
    "as_org": "Banatsync Srl"
   },
   {
+   "ip": "193.32.162.84",
+   "n": 22475,
+   "country": "RO",
+   "as_org": "Unmanaged Ltd"
+  },
+  {
    "ip": "109.160.32.161",
    "n": 20790,
    "country": "BG",
@@ -82,12 +88,6 @@
    "as_org": "TechTies Inc."
   },
   {
-   "ip": "193.32.162.84",
-   "n": 19488,
-   "country": "RO",
-   "as_org": "Unmanaged Ltd"
-  },
-  {
    "ip": "195.178.110.232",
    "n": 18888,
    "country": "BG",
@@ -103,165 +103,165 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 852773
+   "n": 865118
   },
   {
    "country": "US",
-   "n": 195943
+   "n": 197629
   },
   {
    "country": "RO",
-   "n": 128229
+   "n": 131985
   },
   {
    "country": "CH",
-   "n": 35589
+   "n": 35721
   },
   {
    "country": "CN",
-   "n": 19208
+   "n": 19262
   },
   {
    "country": "DE",
-   "n": 18196
+   "n": 18277
   },
   {
    "country": "KR",
-   "n": 14101
+   "n": 14236
   },
   {
    "country": "MY",
-   "n": 13200
+   "n": 13660
   },
   {
    "country": "SE",
-   "n": 10469
+   "n": 10622
   },
   {
    "country": "BR",
-   "n": 6051
+   "n": 6111
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 10992
+   "n": 11082
   },
   {
    "cred": "support/support",
-   "n": 1468
+   "n": 1484
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
-   "n": 1451
+   "n": 1454
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
-   "n": 1016
+   "n": 1073
   },
   {
    "cred": "root/3245gs5662d34",
-   "n": 809
+   "n": 812
   },
   {
    "cred": "root/root3245gs5662d34111111111",
-   "n": 748
+   "n": 786
   },
   {
    "cred": "root/123456",
-   "n": 566
+   "n": 572
   },
   {
    "cred": "root/1234",
-   "n": 533
+   "n": 540
   },
   {
    "cred": "root/12345",
-   "n": 521
+   "n": 528
   },
   {
    "cred": "root/111111",
-   "n": 510
+   "n": 515
   },
   {
    "cred": "root/123123",
-   "n": 477
+   "n": 481
   },
   {
    "cred": "root/12345678",
-   "n": 465
+   "n": 472
   },
   {
    "cred": "root/admin",
-   "n": 462
+   "n": 466
   },
   {
    "cred": "admin/admin",
-   "n": 453
+   "n": 457
   },
   {
    "cred": "root/123456789",
-   "n": 437
+   "n": 444
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 80273
+   "n": 81484
   },
   {
    "username": "0",
-   "n": 10992
+   "n": 11082
   },
   {
    "username": "ubuntu",
-   "n": 10770
+   "n": 10975
   },
   {
    "username": "admin",
-   "n": 8929
+   "n": 9060
   },
   {
    "username": "user",
-   "n": 4068
+   "n": 4119
   },
   {
    "username": "deploy",
-   "n": 3027
+   "n": 3073
   },
   {
    "username": "test",
-   "n": 2770
+   "n": 2802
   },
   {
    "username": "support",
-   "n": 2769
+   "n": 2791
   },
   {
    "username": "user1",
-   "n": 1638
+   "n": 1664
   },
   {
    "username": "debian",
-   "n": 1590
+   "n": 1606
   },
   {
    "username": "345gs5662d34",
-   "n": 1451
+   "n": 1454
   },
   {
    "username": "claude",
-   "n": 1377
+   "n": 1399
   }
  ],
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 213514
+   "n": 216082
   },
   {
    "cmd": "echo xsec",
-   "n": 13396
+   "n": 13550
   },
   {
    "cmd": "printf \"#!/bin/bash\\necho \\\"xxxxxx\\\"\\n\" > filter && chmod +x filter && ./filter ",
@@ -281,11 +281,11 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 2676
+   "n": 2739
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 2597
+   "n": 2659
   },
   {
    "cmd": "chmod +x '/root/.16'",
@@ -6183,12 +6183,68 @@
   },
   {
    "hour": "2026-11-28T00",
-   "n": 107
+   "n": 486
+  },
+  {
+   "hour": "2026-11-28T01",
+   "n": 4188
+  },
+  {
+   "hour": "2026-11-28T02",
+   "n": 2854
+  },
+  {
+   "hour": "2026-11-28T03",
+   "n": 1408
+  },
+  {
+   "hour": "2026-11-28T04",
+   "n": 4822
+  },
+  {
+   "hour": "2026-11-28T05",
+   "n": 3213
+  },
+  {
+   "hour": "2026-11-28T06",
+   "n": 873
+  },
+  {
+   "hour": "2026-11-28T07",
+   "n": 150
+  },
+  {
+   "hour": "2026-11-28T08",
+   "n": 117
+  },
+  {
+   "hour": "2026-11-28T09",
+   "n": 122
+  },
+  {
+   "hour": "2026-11-28T10",
+   "n": 173
+  },
+  {
+   "hour": "2026-11-28T11",
+   "n": 161
+  },
+  {
+   "hour": "2026-11-28T12",
+   "n": 711
+  },
+  {
+   "hour": "2026-11-28T13",
+   "n": 157
+  },
+  {
+   "hour": "2026-11-28T14",
+   "n": 173
   }
  ],
  "latest_digest": {
-  "day": "2026-11-26",
-  "text": "LogKompass honeypot-01, 2026-11-26\n\n[template fallback, model output failed validation]\n41359 auth events from 171 IPs, 41 percent above the 7-day average.\nLoudest source 109.160.32.32, BG, TechTies Inc., 5144 attempts, first seen 2026-10-07.\n20 failed attempts, most targeted usernames root, 0, ubuntu; 7943 accepted.\nHigh: R05_new_country_success for 185.246.128.133 (SE, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-11-27T07:07:51Z",
-  "created_at": "2026-11-27T07:07:51Z"
+  "day": "2026-11-27",
+  "text": "LogKompass honeypot-01, 2026-11-27\n\n[template fallback, model output failed validation]\n27553 auth events from 200 IPs, in line with the 7-day average.\nLoudest source 109.160.32.115, BG, TechTies Inc., 5144 attempts, first seen 2026-10-05.\n17 failed attempts, most targeted usernames root, 0, ubuntu; 4164 accepted.\nHigh: R05_new_country_success for 103.44.14.22 (IN, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-11-28T07:07:19Z",
+  "created_at": "2026-11-28T07:07:19Z"
  }
 }
