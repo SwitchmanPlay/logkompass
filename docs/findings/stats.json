@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1397060,
-  "distinct_ips": 8751
+  "events": 1404841,
+  "distinct_ips": 8780
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 509739
+   "n": 514059
   },
   {
    "kind": "cowrie_session",
-   "n": 300504
+   "n": 301683
   },
   {
    "kind": "cowrie_connect",
-   "n": 300497
+   "n": 301676
   },
   {
    "kind": "cowrie_login_success",
-   "n": 284801
+   "n": 285902
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 1519
+   "n": 1521
   }
  ],
  "top_ips": [
@@ -58,6 +58,12 @@
    "as_org": "Techoff Srv Limited"
   },
   {
+   "ip": "195.178.110.232",
+   "n": 26161,
+   "country": "BG",
+   "as_org": "Techoff Srv Limited"
+  },
+  {
    "ip": "109.160.32.32",
    "n": 26156,
    "country": "BG",
@@ -68,12 +74,6 @@
    "n": 22475,
    "country": "RO",
    "as_org": "Unmanaged Ltd"
-  },
-  {
-   "ip": "195.178.110.232",
-   "n": 21971,
-   "country": "BG",
-   "as_org": "Techoff Srv Limited"
   },
   {
    "ip": "109.160.32.161",
@@ -103,127 +103,127 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 868951
+   "n": 873281
   },
   {
    "country": "US",
-   "n": 205616
+   "n": 205984
   },
   {
    "country": "RO",
-   "n": 132089
+   "n": 132152
   },
   {
    "country": "CH",
-   "n": 35850
+   "n": 37731
   },
   {
    "country": "CN",
-   "n": 19298
+   "n": 19341
   },
   {
    "country": "DE",
-   "n": 18341
+   "n": 18388
   },
   {
    "country": "KR",
-   "n": 14443
+   "n": 14527
   },
   {
    "country": "MY",
-   "n": 14176
+   "n": 14508
   },
   {
    "country": "SE",
-   "n": 10757
+   "n": 10862
   },
   {
    "country": "BR",
-   "n": 6242
+   "n": 6266
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 11168
+   "n": 11830
   },
   {
    "cred": "support/support",
-   "n": 1496
+   "n": 1506
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
-   "n": 1458
+   "n": 1460
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
-   "n": 1081
+   "n": 1087
   },
   {
    "cred": "root/root3245gs5662d34111111111",
-   "n": 870
+   "n": 912
   },
   {
    "cred": "root/3245gs5662d34",
-   "n": 815
+   "n": 817
   },
   {
    "cred": "root/123456",
-   "n": 579
+   "n": 580
   },
   {
    "cred": "root/1234",
-   "n": 543
+   "n": 547
   },
   {
    "cred": "root/12345",
-   "n": 533
+   "n": 534
   },
   {
    "cred": "root/111111",
-   "n": 519
+   "n": 521
   },
   {
    "cred": "root/123123",
-   "n": 484
+   "n": 485
   },
   {
    "cred": "root/12345678",
-   "n": 477
+   "n": 478
   },
   {
    "cred": "root/admin",
-   "n": 472
+   "n": 473
   },
   {
    "cred": "admin/admin",
-   "n": 460
+   "n": 462
   },
   {
    "cred": "root/123456789",
-   "n": 448
+   "n": 450
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 82370
+   "n": 82525
   },
   {
    "username": "0",
-   "n": 11168
+   "n": 11830
   },
   {
    "username": "ubuntu",
-   "n": 11159
+   "n": 11253
   },
   {
    "username": "admin",
-   "n": 9121
+   "n": 9151
   },
   {
    "username": "user",
-   "n": 4150
+   "n": 4152
   },
   {
    "username": "deploy",
@@ -231,15 +231,15 @@
   },
   {
    "username": "test",
-   "n": 2821
+   "n": 2822
   },
   {
    "username": "support",
-   "n": 2806
+   "n": 2816
   },
   {
    "username": "user1",
-   "n": 1680
+   "n": 1681
   },
   {
    "username": "debian",
@@ -247,7 +247,7 @@
   },
   {
    "username": "345gs5662d34",
-   "n": 1458
+   "n": 1460
   },
   {
    "username": "claude",
@@ -261,7 +261,7 @@
   },
   {
    "cmd": "echo xsec",
-   "n": 13712
+   "n": 13823
   },
   {
    "cmd": "printf \"#!/bin/bash\\necho \\\"xxxxxx\\\"\\n\" > filter && chmod +x filter && ./filter ",
@@ -273,7 +273,7 @@
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
-   "n": 5895
+   "n": 5928
   },
   {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
@@ -281,11 +281,11 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 2833
+   "n": 2887
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 2752
+   "n": 2805
   },
   {
    "cmd": "chmod +x '/root/.16'",
@@ -6296,11 +6296,51 @@
   {
    "hour": "2026-11-29T04",
    "n": 284
+  },
+  {
+   "hour": "2026-11-29T05",
+   "n": 1884
+  },
+  {
+   "hour": "2026-11-29T06",
+   "n": 2039
+  },
+  {
+   "hour": "2026-11-29T07",
+   "n": 1017
+  },
+  {
+   "hour": "2026-11-29T08",
+   "n": 135
+  },
+  {
+   "hour": "2026-11-29T09",
+   "n": 200
+  },
+  {
+   "hour": "2026-11-29T10",
+   "n": 164
+  },
+  {
+   "hour": "2026-11-29T11",
+   "n": 105
+  },
+  {
+   "hour": "2026-11-29T12",
+   "n": 1934
+  },
+  {
+   "hour": "2026-11-29T13",
+   "n": 223
+  },
+  {
+   "hour": "2026-11-29T14",
+   "n": 80
   }
  ],
  "latest_digest": {
-  "day": "2026-11-27",
-  "text": "LogKompass honeypot-01, 2026-11-27\n\n[template fallback, model output failed validation]\n27553 auth events from 200 IPs, in line with the 7-day average.\nLoudest source 109.160.32.115, BG, TechTies Inc., 5144 attempts, first seen 2026-10-05.\n17 failed attempts, most targeted usernames root, 0, ubuntu; 4164 accepted.\nHigh: R05_new_country_success for 103.44.14.22 (IN, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-11-28T07:07:19Z",
-  "created_at": "2026-11-28T07:07:19Z"
+  "day": "2026-11-28",
+  "text": "LogKompass honeypot-01, 2026-11-28\n\n[template fallback, model output failed validation]\n32426 auth events from 213 IPs, 13 percent above the 7-day average.\nLoudest source 109.160.32.45, BG, TechTies Inc., 5144 attempts, first seen 2026-10-06.\n19 failed attempts, most targeted usernames root, ubuntu, admin; 5201 accepted.\nHigh: R05_new_country_success for 202.165.25.8 (MY, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-11-29T07:07:14Z",
+  "created_at": "2026-11-29T07:07:15Z"
  }
 }
