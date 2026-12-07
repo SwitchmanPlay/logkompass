@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1583764,
-  "distinct_ips": 9440
+  "events": 1589724,
+  "distinct_ips": 9520
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 614501
+   "n": 618366
   },
   {
    "kind": "cowrie_session",
-   "n": 328300
+   "n": 329047
   },
   {
    "kind": "cowrie_connect",
-   "n": 328295
+   "n": 329042
   },
   {
    "kind": "cowrie_login_success",
-   "n": 310901
+   "n": 311477
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 1767
+   "n": 1792
   }
  ],
  "top_ips": [
@@ -70,16 +70,16 @@
    "as_org": "Banatsync Srl"
   },
   {
+   "ip": "193.32.162.84",
+   "n": 26288,
+   "country": "RO",
+   "as_org": "Unmanaged Ltd"
+  },
+  {
    "ip": "109.160.32.32",
    "n": 26156,
    "country": "BG",
    "as_org": "TechTies Inc."
-  },
-  {
-   "ip": "193.32.162.84",
-   "n": 25908,
-   "country": "RO",
-   "as_org": "Unmanaged Ltd"
   },
   {
    "ip": "195.178.110.227",
@@ -103,147 +103,147 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 948862
+   "n": 948879
   },
   {
    "country": "US",
-   "n": 260559
+   "n": 260812
   },
   {
    "country": "RO",
-   "n": 161590
+   "n": 165647
   },
   {
    "country": "CH",
-   "n": 42869
+   "n": 42992
   },
   {
    "country": "CN",
-   "n": 20290
+   "n": 20443
   },
   {
    "country": "DE",
-   "n": 19730
+   "n": 19867
   },
   {
    "country": "KR",
-   "n": 15079
+   "n": 15138
   },
   {
    "country": "MY",
-   "n": 14783
+   "n": 14791
   },
   {
    "country": "SE",
-   "n": 14241
+   "n": 14450
   },
   {
    "country": "BR",
-   "n": 6888
+   "n": 6983
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 14583
+   "n": 14678
   },
   {
    "cred": "support/support",
-   "n": 1678
+   "n": 1688
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
-   "n": 1495
+   "n": 1504
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
-   "n": 1135
+   "n": 1145
   },
   {
    "cred": "root/root3245gs5662d34111111111",
-   "n": 1077
+   "n": 1091
   },
   {
    "cred": "root/3245gs5662d34",
-   "n": 836
+   "n": 842
   },
   {
    "cred": "root/123456",
-   "n": 660
+   "n": 662
   },
   {
    "cred": "root/1234",
-   "n": 619
+   "n": 623
   },
   {
    "cred": "root/12345",
-   "n": 609
+   "n": 611
   },
   {
    "cred": "root/111111",
-   "n": 583
+   "n": 585
   },
   {
    "cred": "root/12345678",
-   "n": 537
+   "n": 539
   },
   {
    "cred": "root/admin",
-   "n": 535
+   "n": 537
   },
   {
    "cred": "root/123123",
-   "n": 533
+   "n": 536
   },
   {
    "cred": "root/123456789",
-   "n": 526
+   "n": 528
   },
   {
    "cred": "admin/admin",
-   "n": 514
+   "n": 515
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 91143
+   "n": 91362
   },
   {
    "username": "0",
-   "n": 14583
+   "n": 14678
   },
   {
    "username": "ubuntu",
-   "n": 12029
+   "n": 12040
   },
   {
    "username": "admin",
-   "n": 10393
+   "n": 10446
   },
   {
    "username": "user",
-   "n": 4599
+   "n": 4606
   },
   {
    "username": "deploy",
-   "n": 3421
-  },
-  {
-   "username": "test",
-   "n": 3075
+   "n": 3425
   },
   {
    "username": "support",
-   "n": 3069
+   "n": 3093
+  },
+  {
+   "username": "test",
+   "n": 3082
   },
   {
    "username": "user1",
-   "n": 1854
+   "n": 1855
   },
   {
    "username": "debian",
-   "n": 1793
+   "n": 1796
   },
   {
    "username": "claude",
@@ -251,7 +251,7 @@
   },
   {
    "username": "guest",
-   "n": 1553
+   "n": 1559
   }
  ],
  "top_commands": [
@@ -261,7 +261,7 @@
   },
   {
    "cmd": "echo xsec",
-   "n": 13956
+   "n": 13963
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -276,16 +276,16 @@
    "n": 6638
   },
   {
+   "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
+   "n": 3347
+  },
+  {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
    "n": 3319
   },
   {
-   "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 3313
-  },
-  {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 3220
+   "n": 3253
   },
   {
    "cmd": "chmod +x '/root/.16'",
@@ -7067,12 +7067,64 @@
   },
   {
    "hour": "2026-12-07T05",
-   "n": 780
+   "n": 1075
+  },
+  {
+   "hour": "2026-12-07T06",
+   "n": 541
+  },
+  {
+   "hour": "2026-12-07T07",
+   "n": 328
+  },
+  {
+   "hour": "2026-12-07T08",
+   "n": 973
+  },
+  {
+   "hour": "2026-12-07T09",
+   "n": 248
+  },
+  {
+   "hour": "2026-12-07T10",
+   "n": 74
+  },
+  {
+   "hour": "2026-12-07T11",
+   "n": 110
+  },
+  {
+   "hour": "2026-12-07T12",
+   "n": 93
+  },
+  {
+   "hour": "2026-12-07T13",
+   "n": 1195
+  },
+  {
+   "hour": "2026-12-07T14",
+   "n": 1284
+  },
+  {
+   "hour": "2026-12-07T15",
+   "n": 513
+  },
+  {
+   "hour": "2026-12-07T16",
+   "n": 159
+  },
+  {
+   "hour": "2026-12-07T17",
+   "n": 134
+  },
+  {
+   "hour": "2026-12-07T18",
+   "n": 13
   }
  ],
  "latest_digest": {
-  "day": "2026-12-05",
-  "text": "LogKompass honeypot-01, 2026-12-05\n\n[template fallback, model output failed validation]\n14182 auth events from 137 IPs, 39 percent below the 7-day average.\nLoudest source 195.178.110.227, BG, Techoff Srv Limited, 4561 attempts, first seen 2026-09-28.\n39 failed attempts, most targeted usernames root, 0, ubuntu; 1118 accepted.\nHigh: R05_new_country_success for 195.178.110.217 (BG, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-06T07:07:08Z",
-  "created_at": "2026-12-06T07:07:08Z"
+  "day": "2026-12-06",
+  "text": "LogKompass honeypot-01, 2026-12-06\n\n[template fallback, model output failed validation]\n38727 auth events from 418 IPs, 87 percent above the 7-day average.\nLoudest source 77.239.124.158, US, Banatsync Srl, 5144 attempts, first seen 2026-09-29.\n63 failed attempts, most targeted usernames root, admin, ubuntu; 6690 accepted.\nHigh: R05_new_country_success for 80.94.95.116 (RO, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-07T07:07:11Z",
+  "created_at": "2026-12-07T07:07:11Z"
  }
 }
