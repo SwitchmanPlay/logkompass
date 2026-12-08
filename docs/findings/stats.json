@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1589724,
-  "distinct_ips": 9520
+  "events": 1609997,
+  "distinct_ips": 9612
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 618366
+   "n": 628186
   },
   {
    "kind": "cowrie_session",
-   "n": 329047
+   "n": 332587
   },
   {
    "kind": "cowrie_connect",
-   "n": 329042
+   "n": 332582
   },
   {
    "kind": "cowrie_login_success",
-   "n": 311477
+   "n": 314823
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 1792
+   "n": 1819
   }
  ],
  "top_ips": [
@@ -32,6 +32,12 @@
    "n": 52129,
    "country": "RO",
    "as_org": "Unmanaged Ltd"
+  },
+  {
+   "ip": "195.178.110.232",
+   "n": 44241,
+   "country": "BG",
+   "as_org": "Techoff Srv Limited"
   },
   {
    "ip": "195.178.110.228",
@@ -44,12 +50,6 @@
    "n": 38602,
    "country": "US",
    "as_org": "Unmanaged Ltd"
-  },
-  {
-   "ip": "195.178.110.232",
-   "n": 36640,
-   "country": "BG",
-   "as_org": "Techoff Srv Limited"
   },
   {
    "ip": "195.178.110.217",
@@ -103,65 +103,65 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 948879
+   "n": 967028
   },
   {
    "country": "US",
-   "n": 260812
+   "n": 261050
   },
   {
    "country": "RO",
-   "n": 165647
+   "n": 165787
   },
   {
    "country": "CH",
-   "n": 42992
+   "n": 43130
   },
   {
    "country": "CN",
-   "n": 20443
+   "n": 20631
   },
   {
    "country": "DE",
-   "n": 19867
+   "n": 20003
   },
   {
    "country": "KR",
-   "n": 15138
+   "n": 15213
   },
   {
    "country": "MY",
-   "n": 14791
+   "n": 14798
   },
   {
    "country": "SE",
-   "n": 14450
+   "n": 14786
   },
   {
    "country": "BR",
-   "n": 6983
+   "n": 7081
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 14678
+   "n": 14818
   },
   {
    "cred": "support/support",
-   "n": 1688
+   "n": 1703
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
-   "n": 1504
+   "n": 1505
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
-   "n": 1145
+   "n": 1150
   },
   {
    "cred": "root/root3245gs5662d34111111111",
-   "n": 1091
+   "n": 1099
   },
   {
    "cred": "root/3245gs5662d34",
@@ -169,103 +169,103 @@
   },
   {
    "cred": "root/123456",
-   "n": 662
+   "n": 667
   },
   {
    "cred": "root/1234",
-   "n": 623
+   "n": 626
   },
   {
    "cred": "root/12345",
-   "n": 611
+   "n": 614
   },
   {
    "cred": "root/111111",
-   "n": 585
+   "n": 591
   },
   {
    "cred": "root/12345678",
-   "n": 539
+   "n": 542
   },
   {
    "cred": "root/admin",
-   "n": 537
+   "n": 541
   },
   {
    "cred": "root/123123",
-   "n": 536
+   "n": 539
   },
   {
    "cred": "root/123456789",
-   "n": 528
+   "n": 531
   },
   {
    "cred": "admin/admin",
-   "n": 515
+   "n": 521
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 91362
+   "n": 92464
   },
   {
    "username": "0",
-   "n": 14678
+   "n": 14818
   },
   {
    "username": "ubuntu",
-   "n": 12040
+   "n": 12133
   },
   {
    "username": "admin",
-   "n": 10446
+   "n": 10576
   },
   {
    "username": "user",
-   "n": 4606
+   "n": 4682
   },
   {
    "username": "deploy",
-   "n": 3425
-  },
-  {
-   "username": "support",
-   "n": 3093
+   "n": 3471
   },
   {
    "username": "test",
-   "n": 3082
+   "n": 3133
+  },
+  {
+   "username": "support",
+   "n": 3129
   },
   {
    "username": "user1",
-   "n": 1855
+   "n": 1884
   },
   {
    "username": "debian",
-   "n": 1796
+   "n": 1847
   },
   {
    "username": "claude",
-   "n": 1562
+   "n": 1584
   },
   {
    "username": "guest",
-   "n": 1559
+   "n": 1582
   }
  ],
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 233511
+   "n": 236078
   },
   {
    "cmd": "echo xsec",
-   "n": 13963
+   "n": 13975
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
-   "n": 6914
+   "n": 6974
   },
   {
    "cmd": "printf \"#!/bin/bash\\necho \\\"xxxxxx\\\"\\n\" > filter && chmod +x filter && ./filter ",
@@ -277,7 +277,7 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 3347
+   "n": 3366
   },
   {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
@@ -285,7 +285,7 @@
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 3253
+   "n": 3269
   },
   {
    "cmd": "chmod +x '/root/.16'",
@@ -293,7 +293,7 @@
   },
   {
    "cmd": "uname -a",
-   "n": 294
+   "n": 296
   },
   {
    "cmd": "chmod +x '/dev/shm/.16'",
@@ -7119,12 +7119,72 @@
   },
   {
    "hour": "2026-12-07T18",
-   "n": 13
+   "n": 174
+  },
+  {
+   "hour": "2026-12-07T19",
+   "n": 1293
+  },
+  {
+   "hour": "2026-12-07T20",
+   "n": 1948
+  },
+  {
+   "hour": "2026-12-07T21",
+   "n": 507
+  },
+  {
+   "hour": "2026-12-07T22",
+   "n": 157
+  },
+  {
+   "hour": "2026-12-07T23",
+   "n": 90
+  },
+  {
+   "hour": "2026-12-08T00",
+   "n": 1914
+  },
+  {
+   "hour": "2026-12-08T01",
+   "n": 2313
+  },
+  {
+   "hour": "2026-12-08T02",
+   "n": 1331
+  },
+  {
+   "hour": "2026-12-08T03",
+   "n": 152
+  },
+  {
+   "hour": "2026-12-08T04",
+   "n": 204
+  },
+  {
+   "hour": "2026-12-08T05",
+   "n": 4100
+  },
+  {
+   "hour": "2026-12-08T06",
+   "n": 4683
+  },
+  {
+   "hour": "2026-12-08T07",
+   "n": 1156
+  },
+  {
+   "hour": "2026-12-08T08",
+   "n": 180
+  },
+  {
+   "hour": "2026-12-08T09",
+   "n": 84
   }
  ],
  "latest_digest": {
-  "day": "2026-12-06",
-  "text": "LogKompass honeypot-01, 2026-12-06\n\n[template fallback, model output failed validation]\n38727 auth events from 418 IPs, 87 percent above the 7-day average.\nLoudest source 77.239.124.158, US, Banatsync Srl, 5144 attempts, first seen 2026-09-29.\n63 failed attempts, most targeted usernames root, admin, ubuntu; 6690 accepted.\nHigh: R05_new_country_success for 80.94.95.116 (RO, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-07T07:07:11Z",
-  "created_at": "2026-12-07T07:07:11Z"
+  "day": "2026-12-07",
+  "text": "LogKompass honeypot-01, 2026-12-07\n\n[template fallback, model output failed validation]\n14357 auth events from 714 IPs, 40 percent below the 7-day average.\nLoudest source 195.178.110.232, BG, Techoff Srv Limited, 3411 attempts, first seen 2026-09-28.\n49 failed attempts, most targeted usernames root, 0, admin; 1372 accepted.\nHigh: R05_new_country_success for 195.178.110.217 (BG, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-08T07:07:12Z",
+  "created_at": "2026-12-08T07:07:12Z"
  }
 }
