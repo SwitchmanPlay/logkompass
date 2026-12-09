@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1629388,
-  "distinct_ips": 9673
+  "events": 1639765,
+  "distinct_ips": 9698
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 640075
+   "n": 644871
   },
   {
    "kind": "cowrie_session",
-   "n": 335138
+   "n": 337026
   },
   {
    "kind": "cowrie_connect",
-   "n": 335133
+   "n": 337021
   },
   {
    "kind": "cowrie_login_success",
-   "n": 317213
+   "n": 319009
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 1829
+   "n": 1838
   }
  ],
  "top_ips": [
@@ -34,16 +34,16 @@
    "as_org": "Unmanaged Ltd"
   },
   {
+   "ip": "92.118.39.71",
+   "n": 44932,
+   "country": "US",
+   "as_org": "Unmanaged Ltd"
+  },
+  {
    "ip": "195.178.110.232",
    "n": 44241,
    "country": "BG",
    "as_org": "Techoff Srv Limited"
-  },
-  {
-   "ip": "92.118.39.71",
-   "n": 43202,
-   "country": "US",
-   "as_org": "Unmanaged Ltd"
   },
   {
    "ip": "195.178.110.228",
@@ -88,68 +88,68 @@
    "as_org": "Techoff Srv Limited"
   },
   {
+   "ip": "2.57.122.209",
+   "n": 20825,
+   "country": "RO",
+   "as_org": "Unmanaged Ltd"
+  },
+  {
    "ip": "109.160.32.161",
    "n": 20790,
    "country": "BG",
    "as_org": "TechTies Inc."
-  },
-  {
-   "ip": "80.94.92.179",
-   "n": 19740,
-   "country": "RO",
-   "as_org": "Unmanaged Ltd"
   }
  ],
  "top_countries": [
   {
    "country": "BG",
-   "n": 967530
+   "n": 967858
   },
   {
    "country": "US",
-   "n": 271057
+   "n": 278547
   },
   {
    "country": "RO",
-   "n": 172375
+   "n": 174246
   },
   {
    "country": "CH",
-   "n": 43981
+   "n": 44065
   },
   {
    "country": "CN",
-   "n": 20871
+   "n": 20892
   },
   {
    "country": "DE",
-   "n": 20083
+   "n": 20156
   },
   {
    "country": "KR",
-   "n": 15329
+   "n": 15339
   },
   {
    "country": "SE",
-   "n": 15115
+   "n": 15335
   },
   {
    "country": "MY",
-   "n": 14812
+   "n": 14815
   },
   {
    "country": "BR",
-   "n": 7188
+   "n": 7202
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 14947
+   "n": 15041
   },
   {
    "cred": "support/support",
-   "n": 1715
+   "n": 1727
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
@@ -169,103 +169,103 @@
   },
   {
    "cred": "root/123456",
-   "n": 672
+   "n": 676
   },
   {
    "cred": "root/1234",
-   "n": 631
+   "n": 634
   },
   {
    "cred": "root/12345",
-   "n": 619
+   "n": 625
   },
   {
    "cred": "root/111111",
-   "n": 595
-  },
-  {
-   "cred": "root/12345678",
-   "n": 547
+   "n": 599
   },
   {
    "cred": "root/admin",
-   "n": 546
+   "n": 551
+  },
+  {
+   "cred": "root/12345678",
+   "n": 551
   },
   {
    "cred": "root/123123",
-   "n": 544
+   "n": 547
   },
   {
    "cred": "root/123456789",
-   "n": 536
+   "n": 539
   },
   {
    "cred": "admin/admin",
-   "n": 525
+   "n": 529
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 93092
+   "n": 93746
   },
   {
    "username": "0",
-   "n": 14947
+   "n": 15041
   },
   {
    "username": "ubuntu",
-   "n": 12264
+   "n": 12325
   },
   {
    "username": "admin",
-   "n": 10726
+   "n": 10774
   },
   {
    "username": "user",
-   "n": 4737
+   "n": 4783
   },
   {
    "username": "deploy",
-   "n": 3494
+   "n": 3516
   },
   {
    "username": "test",
-   "n": 3173
+   "n": 3196
   },
   {
    "username": "support",
-   "n": 3156
+   "n": 3176
   },
   {
    "username": "user1",
-   "n": 1897
+   "n": 1909
   },
   {
    "username": "debian",
-   "n": 1867
+   "n": 1877
   },
   {
    "username": "guest",
-   "n": 1601
+   "n": 1607
   },
   {
    "username": "claude",
-   "n": 1595
+   "n": 1605
   }
  ],
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 237362
+   "n": 238751
   },
   {
    "cmd": "echo xsec",
-   "n": 13983
+   "n": 13990
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
-   "n": 7313
+   "n": 7421
   },
   {
    "cmd": "printf \"#!/bin/bash\\necho \\\"xxxxxx\\\"\\n\" > filter && chmod +x filter && ./filter ",
@@ -301,7 +301,7 @@
   },
   {
    "cmd": "echo SHELL_TEST",
-   "n": 232
+   "n": 253
   }
  ],
  "by_hour": [
@@ -7231,12 +7231,56 @@
   },
   {
    "hour": "2026-12-08T22",
-   "n": 233
+   "n": 257
+  },
+  {
+   "hour": "2026-12-08T23",
+   "n": 173
+  },
+  {
+   "hour": "2026-12-09T00",
+   "n": 111
+  },
+  {
+   "hour": "2026-12-09T01",
+   "n": 89
+  },
+  {
+   "hour": "2026-12-09T02",
+   "n": 88
+  },
+  {
+   "hour": "2026-12-09T03",
+   "n": 70
+  },
+  {
+   "hour": "2026-12-09T04",
+   "n": 73
+  },
+  {
+   "hour": "2026-12-09T05",
+   "n": 189
+  },
+  {
+   "hour": "2026-12-09T06",
+   "n": 1351
+  },
+  {
+   "hour": "2026-12-09T07",
+   "n": 1354
+  },
+  {
+   "hour": "2026-12-09T08",
+   "n": 6311
+  },
+  {
+   "hour": "2026-12-09T09",
+   "n": 544
   }
  ],
  "latest_digest": {
-  "day": "2026-12-07",
-  "text": "LogKompass honeypot-01, 2026-12-07\n\n[template fallback, model output failed validation]\n14357 auth events from 714 IPs, 40 percent below the 7-day average.\nLoudest source 195.178.110.232, BG, Techoff Srv Limited, 3411 attempts, first seen 2026-09-28.\n49 failed attempts, most targeted usernames root, 0, admin; 1372 accepted.\nHigh: R05_new_country_success for 195.178.110.217 (BG, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-08T07:07:12Z",
-  "created_at": "2026-12-08T07:07:12Z"
+  "day": "2026-12-08",
+  "text": "LogKompass honeypot-01, 2026-12-08\n\n[template fallback, model output failed validation]\n35705 auth events from 550 IPs, 70 percent above the 7-day average.\nLoudest source 109.160.32.124, BG, TechTies Inc., 5144 attempts, first seen 2026-09-30.\n26 failed attempts, most targeted usernames root, admin, 0; 5540 accepted.\nHigh: R05_new_country_success for 164.30.7.153 (DE, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-09T07:07:12Z",
+  "created_at": "2026-12-09T07:07:12Z"
  }
 }
