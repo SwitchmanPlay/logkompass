@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1810605,
-  "distinct_ips": 10236
+  "events": 1814529,
+  "distinct_ips": 10259
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 730199
+   "n": 732987
   },
   {
    "kind": "cowrie_session",
-   "n": 367160
+   "n": 367559
   },
   {
    "kind": "cowrie_connect",
-   "n": 367158
+   "n": 367557
   },
   {
    "kind": "cowrie_login_success",
-   "n": 344137
+   "n": 344472
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 1951
+   "n": 1954
   }
  ],
  "top_ips": [
@@ -70,16 +70,16 @@
    "as_org": "Banatsync Srl"
   },
   {
+   "ip": "195.178.110.227",
+   "n": 30352,
+   "country": "BG",
+   "as_org": "Techoff Srv Limited"
+  },
+  {
    "ip": "193.32.162.84",
    "n": 27923,
    "country": "RO",
    "as_org": "Unmanaged Ltd"
-  },
-  {
-   "ip": "195.178.110.227",
-   "n": 27638,
-   "country": "BG",
-   "as_org": "Techoff Srv Limited"
   },
   {
    "ip": "109.160.32.32",
@@ -89,7 +89,7 @@
   },
   {
    "ip": "2.57.122.209",
-   "n": 24468,
+   "n": 24479,
    "country": "RO",
    "as_org": "Unmanaged Ltd"
   },
@@ -103,35 +103,35 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 999430
+   "n": 1002152
   },
   {
    "country": "US",
-   "n": 374436
+   "n": 374523
   },
   {
    "country": "RO",
-   "n": 197646
+   "n": 197717
   },
   {
    "country": "CH",
-   "n": 48797
+   "n": 49482
   },
   {
    "country": "CN",
-   "n": 21646
+   "n": 21658
   },
   {
    "country": "DE",
-   "n": 21090
+   "n": 21122
   },
   {
    "country": "SE",
-   "n": 19151
+   "n": 19238
   },
   {
    "country": "KR",
-   "n": 15417
+   "n": 15423
   },
   {
    "country": "MY",
@@ -139,13 +139,13 @@
   },
   {
    "country": "BR",
-   "n": 7341
+   "n": 7390
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 17481
+   "n": 17533
   },
   {
    "cred": "support/support",
@@ -157,7 +157,7 @@
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
-   "n": 1162
+   "n": 1164
   },
   {
    "cred": "root/root3245gs5662d34111111111",
@@ -169,61 +169,61 @@
   },
   {
    "cred": "root/123456",
-   "n": 739
+   "n": 741
   },
   {
    "cred": "root/1234",
-   "n": 697
+   "n": 698
   },
   {
    "cred": "root/12345",
-   "n": 683
+   "n": 684
   },
   {
    "cred": "root/111111",
-   "n": 657
+   "n": 658
   },
   {
    "cred": "root/admin",
-   "n": 604
+   "n": 605
   },
   {
    "cred": "root/12345678",
-   "n": 602
+   "n": 604
   },
   {
    "cred": "root/123123",
-   "n": 599
+   "n": 601
   },
   {
    "cred": "root/123456789",
-   "n": 591
+   "n": 592
   },
   {
    "cred": "admin/admin",
-   "n": 576
+   "n": 578
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 102128
+   "n": 102193
   },
   {
    "username": "0",
-   "n": 17481
+   "n": 17533
   },
   {
    "username": "ubuntu",
-   "n": 13366
+   "n": 13526
   },
   {
    "username": "admin",
-   "n": 11719
+   "n": 11745
   },
   {
    "username": "user",
-   "n": 5181
+   "n": 5182
   },
   {
    "username": "deploy",
@@ -247,7 +247,7 @@
   },
   {
    "username": "claude",
-   "n": 1774
+   "n": 1775
   },
   {
    "username": "guest",
@@ -261,11 +261,11 @@
   },
   {
    "cmd": "echo xsec",
-   "n": 14134
+   "n": 14140
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
-   "n": 8392
+   "n": 8546
   },
   {
    "cmd": "printf \"#!/bin/bash\\necho \\\"xxxxxx\\\"\\n\" > filter && chmod +x filter && ./filter ",
@@ -277,11 +277,11 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 3460
+   "n": 3479
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 3352
+   "n": 3371
   },
   {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
@@ -293,7 +293,7 @@
   },
   {
    "cmd": "uname -a",
-   "n": 359
+   "n": 361
   },
   {
    "cmd": "echo SHELL_TEST",
@@ -7991,7 +7991,39 @@
   },
   {
    "hour": "2026-12-16T20",
-   "n": 313
+   "n": 370
+  },
+  {
+   "hour": "2026-12-16T21",
+   "n": 156
+  },
+  {
+   "hour": "2026-12-16T22",
+   "n": 157
+  },
+  {
+   "hour": "2026-12-16T23",
+   "n": 1239
+  },
+  {
+   "hour": "2026-12-17T00",
+   "n": 1794
+  },
+  {
+   "hour": "2026-12-17T01",
+   "n": 135
+  },
+  {
+   "hour": "2026-12-17T02",
+   "n": 149
+  },
+  {
+   "hour": "2026-12-17T03",
+   "n": 202
+  },
+  {
+   "hour": "2026-12-17T04",
+   "n": 35
   }
  ],
  "latest_digest": {
