@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1839970,
-  "distinct_ips": 10501
+  "events": 1845431,
+  "distinct_ips": 10567
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 742071
+   "n": 744986
   },
   {
    "kind": "cowrie_session",
-   "n": 373133
+   "n": 373994
   },
   {
    "kind": "cowrie_connect",
-   "n": 373131
+   "n": 373992
   },
   {
    "kind": "cowrie_login_success",
-   "n": 349607
+   "n": 350417
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 2028
+   "n": 2042
   }
  ],
  "top_ips": [
@@ -35,7 +35,7 @@
   },
   {
    "ip": "92.118.39.71",
-   "n": 50436,
+   "n": 53029,
    "country": "US",
    "as_org": "Unmanaged Ltd"
   },
@@ -103,53 +103,53 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 1008052
+   "n": 1008056
   },
   {
    "country": "US",
-   "n": 386781
+   "n": 391450
   },
   {
    "country": "RO",
-   "n": 198867
+   "n": 198906
   },
   {
    "country": "CH",
-   "n": 52162
+   "n": 52198
   },
   {
    "country": "CN",
-   "n": 21925
+   "n": 21962
   },
   {
    "country": "DE",
-   "n": 21555
+   "n": 21597
   },
   {
    "country": "SE",
-   "n": 19839
+   "n": 19937
   },
   {
    "country": "KR",
-   "n": 15476
+   "n": 15500
   },
   {
    "country": "MY",
-   "n": 14819
+   "n": 14833
   },
   {
    "country": "BR",
-   "n": 7445
+   "n": 7487
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 18546
+   "n": 18571
   },
   {
    "cred": "support/support",
-   "n": 2047
+   "n": 2087
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
@@ -169,81 +169,81 @@
   },
   {
    "cred": "root/123456",
-   "n": 747
+   "n": 749
   },
   {
    "cred": "root/1234",
-   "n": 704
+   "n": 705
   },
   {
    "cred": "root/12345",
-   "n": 688
+   "n": 690
   },
   {
    "cred": "root/111111",
-   "n": 662
+   "n": 663
   },
   {
    "cred": "admin/admin",
-   "n": 612
+   "n": 616
   },
   {
    "cred": "root/admin",
-   "n": 609
+   "n": 610
   },
   {
    "cred": "root/12345678",
-   "n": 609
+   "n": 610
   },
   {
    "cred": "root/123123",
-   "n": 605
+   "n": 606
   },
   {
    "cred": "root/123456789",
-   "n": 596
+   "n": 597
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 103059
+   "n": 103149
   },
   {
    "username": "0",
-   "n": 18546
+   "n": 18571
   },
   {
    "username": "ubuntu",
-   "n": 13657
+   "n": 13662
   },
   {
    "username": "admin",
-   "n": 11970
+   "n": 12028
   },
   {
    "username": "user",
-   "n": 5220
+   "n": 5227
   },
   {
    "username": "deploy",
-   "n": 3927
+   "n": 3928
   },
   {
    "username": "support",
-   "n": 3542
+   "n": 3590
   },
   {
    "username": "test",
-   "n": 3465
+   "n": 3475
   },
   {
    "username": "user1",
-   "n": 2128
+   "n": 2130
   },
   {
    "username": "debian",
-   "n": 2097
+   "n": 2104
   },
   {
    "username": "claude",
@@ -251,17 +251,17 @@
   },
   {
    "username": "guest",
-   "n": 1707
+   "n": 1719
   }
  ],
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 260334
+   "n": 260834
   },
   {
    "cmd": "echo xsec",
-   "n": 14172
+   "n": 14174
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -297,7 +297,7 @@
   },
   {
    "cmd": "echo SHELL_TEST",
-   "n": 271
+   "n": 288
   },
   {
    "cmd": "chmod +x '/dev/shm/.16'",
@@ -8263,7 +8263,23 @@
   },
   {
    "hour": "2026-12-19T16",
-   "n": 15
+   "n": 332
+  },
+  {
+   "hour": "2026-12-19T17",
+   "n": 811
+  },
+  {
+   "hour": "2026-12-19T18",
+   "n": 2125
+  },
+  {
+   "hour": "2026-12-19T19",
+   "n": 2115
+  },
+  {
+   "hour": "2026-12-19T20",
+   "n": 93
   }
  ],
  "latest_digest": {
