@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1837007,
-  "distinct_ips": 10467
+  "events": 1839597,
+  "distinct_ips": 10490
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 741515
+   "n": 742064
   },
   {
    "kind": "cowrie_session",
-   "n": 372311
+   "n": 373002
   },
   {
    "kind": "cowrie_connect",
-   "n": 372309
+   "n": 373000
   },
   {
    "kind": "cowrie_login_success",
-   "n": 348864
+   "n": 349511
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 2008
+   "n": 2020
   }
  ],
  "top_ips": [
@@ -35,7 +35,7 @@
   },
   {
    "ip": "92.118.39.71",
-   "n": 50434,
+   "n": 50436,
    "country": "US",
    "as_org": "Unmanaged Ltd"
   },
@@ -77,7 +77,7 @@
   },
   {
    "ip": "193.32.162.84",
-   "n": 28262,
+   "n": 28264,
    "country": "RO",
    "as_org": "Unmanaged Ltd"
   },
@@ -103,35 +103,35 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 1008040
+   "n": 1008048
   },
   {
    "country": "US",
-   "n": 384725
+   "n": 386757
   },
   {
    "country": "RO",
-   "n": 198772
+   "n": 198825
   },
   {
    "country": "CH",
-   "n": 52048
+   "n": 52108
   },
   {
    "country": "CN",
-   "n": 21914
+   "n": 21919
   },
   {
    "country": "DE",
-   "n": 21447
+   "n": 21510
   },
   {
    "country": "SE",
-   "n": 19714
+   "n": 19791
   },
   {
    "country": "KR",
-   "n": 15470
+   "n": 15476
   },
   {
    "country": "MY",
@@ -139,17 +139,17 @@
   },
   {
    "country": "BR",
-   "n": 7439
+   "n": 7445
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 18467
+   "n": 18512
   },
   {
    "cred": "support/support",
-   "n": 1966
+   "n": 2017
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
@@ -192,12 +192,12 @@
    "n": 609
   },
   {
-   "cred": "root/123123",
-   "n": 605
+   "cred": "admin/admin",
+   "n": 608
   },
   {
-   "cred": "admin/admin",
-   "n": 604
+   "cred": "root/123123",
+   "n": 605
   },
   {
    "cred": "root/123456789",
@@ -207,19 +207,19 @@
  "top_usernames": [
   {
    "username": "root",
-   "n": 103026
+   "n": 103048
   },
   {
    "username": "0",
-   "n": 18467
+   "n": 18512
   },
   {
    "username": "ubuntu",
-   "n": 13650
+   "n": 13656
   },
   {
    "username": "admin",
-   "n": 11929
+   "n": 11953
   },
   {
    "username": "user",
@@ -230,12 +230,12 @@
    "n": 3927
   },
   {
-   "username": "test",
-   "n": 3465
+   "username": "support",
+   "n": 3512
   },
   {
-   "username": "support",
-   "n": 3461
+   "username": "test",
+   "n": 3465
   },
   {
    "username": "user1",
@@ -257,11 +257,11 @@
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 259834
+   "n": 260334
   },
   {
    "cmd": "echo xsec",
-   "n": 14167
+   "n": 14171
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -277,11 +277,11 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 3518
+   "n": 3523
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 3409
+   "n": 3414
   },
   {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
@@ -293,7 +293,7 @@
   },
   {
    "cmd": "uname -a",
-   "n": 369
+   "n": 371
   },
   {
    "cmd": "echo SHELL_TEST",
@@ -8211,12 +8211,44 @@
   },
   {
    "hour": "2026-12-19T03",
-   "n": 30
+   "n": 47
+  },
+  {
+   "hour": "2026-12-19T04",
+   "n": 104
+  },
+  {
+   "hour": "2026-12-19T05",
+   "n": 90
+  },
+  {
+   "hour": "2026-12-19T06",
+   "n": 2011
+  },
+  {
+   "hour": "2026-12-19T07",
+   "n": 114
+  },
+  {
+   "hour": "2026-12-19T08",
+   "n": 99
+  },
+  {
+   "hour": "2026-12-19T09",
+   "n": 77
+  },
+  {
+   "hour": "2026-12-19T10",
+   "n": 46
+  },
+  {
+   "hour": "2026-12-19T11",
+   "n": 32
   }
  ],
  "latest_digest": {
-  "day": "2026-12-17",
-  "text": "LogKompass honeypot-01, 2026-12-17\n\n[template fallback, model output failed validation]\n15531 auth events from 182 IPs, 28 percent below the 7-day average.\nLoudest source 77.239.124.157, US, Banatsync Srl, 5144 attempts, first seen 2026-10-02.\n10 failed attempts, most targeted usernames root, ubuntu, 0; 2117 accepted.\nHigh: R05_new_country_success for 185.246.128.133 (SE, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-18T07:07:10Z",
-  "created_at": "2026-12-18T07:07:10Z"
+  "day": "2026-12-18",
+  "text": "LogKompass honeypot-01, 2026-12-18\n\n[template fallback, model output failed validation]\n7606 auth events from 231 IPs, 66 percent below the 7-day average.\nLoudest source 179.43.133.154, CH, Private Layer INC, 2127 attempts, first seen 2026-10-04.\n40 failed attempts, most targeted usernames 0, root, support; 2044 accepted.\nHigh: R05_new_country_success for 138.226.239.233 (GB, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-19T07:07:13Z",
+  "created_at": "2026-12-19T07:07:13Z"
  }
 }
