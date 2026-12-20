@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1862248,
-  "distinct_ips": 10664
+  "events": 1865038,
+  "distinct_ips": 10681
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 754955
+   "n": 755822
   },
   {
    "kind": "cowrie_session",
-   "n": 376323
+   "n": 376972
   },
   {
    "kind": "cowrie_connect",
-   "n": 376321
+   "n": 376970
   },
   {
    "kind": "cowrie_login_success",
-   "n": 352564
+   "n": 353180
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 2085
+   "n": 2094
   }
  ],
  "top_ips": [
@@ -103,31 +103,31 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 1014944
+   "n": 1014948
   },
   {
    "country": "US",
-   "n": 399204
+   "n": 401623
   },
   {
    "country": "RO",
-   "n": 199403
+   "n": 199448
   },
   {
    "country": "CH",
-   "n": 52395
+   "n": 52431
   },
   {
    "country": "CN",
-   "n": 22052
+   "n": 22088
   },
   {
    "country": "DE",
-   "n": 21799
+   "n": 21836
   },
   {
    "country": "SE",
-   "n": 20134
+   "n": 20179
   },
   {
    "country": "KR",
@@ -135,7 +135,7 @@
   },
   {
    "country": "MY",
-   "n": 14839
+   "n": 14845
   },
   {
    "country": "BR",
@@ -145,15 +145,15 @@
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 18695
+   "n": 18722
   },
   {
    "cred": "support/support",
-   "n": 2209
+   "n": 2233
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
-   "n": 1542
+   "n": 1543
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
@@ -165,61 +165,61 @@
   },
   {
    "cred": "root/3245gs5662d34",
-   "n": 862
+   "n": 863
   },
   {
    "cred": "root/123456",
-   "n": 754
+   "n": 756
   },
   {
    "cred": "root/1234",
-   "n": 709
+   "n": 710
   },
   {
    "cred": "root/12345",
-   "n": 693
+   "n": 695
   },
   {
    "cred": "root/111111",
-   "n": 669
+   "n": 670
   },
   {
    "cred": "admin/admin",
-   "n": 628
+   "n": 630
   },
   {
    "cred": "root/admin",
-   "n": 614
+   "n": 615
   },
   {
    "cred": "root/12345678",
-   "n": 614
+   "n": 615
   },
   {
    "cred": "root/123123",
-   "n": 611
+   "n": 612
   },
   {
    "cred": "root/123456789",
-   "n": 601
+   "n": 602
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 103449
+   "n": 103496
   },
   {
    "username": "0",
-   "n": 18695
+   "n": 18722
   },
   {
    "username": "ubuntu",
-   "n": 13675
+   "n": 13677
   },
   {
    "username": "admin",
-   "n": 12118
+   "n": 12133
   },
   {
    "username": "user",
@@ -231,15 +231,15 @@
   },
   {
    "username": "support",
-   "n": 3712
+   "n": 3736
   },
   {
    "username": "test",
-   "n": 3475
+   "n": 3476
   },
   {
    "username": "user1",
-   "n": 2130
+   "n": 2131
   },
   {
    "username": "debian",
@@ -257,11 +257,11 @@
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 262231
+   "n": 262731
   },
   {
    "cmd": "echo xsec",
-   "n": 14187
+   "n": 14189
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -277,11 +277,11 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 3541
+   "n": 3542
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 3432
+   "n": 3433
   },
   {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
@@ -297,7 +297,7 @@
   },
   {
    "cmd": "echo SHELL_TEST",
-   "n": 288
+   "n": 290
   },
   {
    "cmd": "chmod +x '/dev/shm/.16'",
@@ -8359,7 +8359,23 @@
   },
   {
    "hour": "2026-12-20T16",
-   "n": 710
+   "n": 735
+  },
+  {
+   "hour": "2026-12-20T17",
+   "n": 71
+  },
+  {
+   "hour": "2026-12-20T18",
+   "n": 2089
+  },
+  {
+   "hour": "2026-12-20T19",
+   "n": 343
+  },
+  {
+   "hour": "2026-12-20T20",
+   "n": 262
   }
  ],
  "latest_digest": {
