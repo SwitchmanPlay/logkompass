@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1872058,
-  "distinct_ips": 10697
+  "events": 1876889,
+  "distinct_ips": 10729
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 760421
+   "n": 764149
   },
   {
    "kind": "cowrie_session",
-   "n": 377791
+   "n": 378181
   },
   {
    "kind": "cowrie_connect",
-   "n": 377789
+   "n": 378179
   },
   {
    "kind": "cowrie_login_success",
-   "n": 353955
+   "n": 354273
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 2102
+   "n": 2107
   }
  ],
  "top_ips": [
@@ -89,7 +89,7 @@
   },
   {
    "ip": "2.57.122.209",
-   "n": 24481,
+   "n": 25019,
    "country": "RO",
    "as_org": "Unmanaged Ltd"
   },
@@ -103,35 +103,35 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 1019261
+   "n": 1019273
   },
   {
    "country": "US",
-   "n": 403823
+   "n": 403867
   },
   {
    "country": "RO",
-   "n": 199520
+   "n": 203639
   },
   {
    "country": "CH",
-   "n": 52491
+   "n": 52581
   },
   {
    "country": "CN",
-   "n": 22104
+   "n": 22112
   },
   {
    "country": "DE",
-   "n": 21888
+   "n": 21960
   },
   {
    "country": "SE",
-   "n": 20242
+   "n": 20344
   },
   {
    "country": "KR",
-   "n": 15537
+   "n": 15549
   },
   {
    "country": "MY",
@@ -139,17 +139,17 @@
   },
   {
    "country": "BR",
-   "n": 7543
+   "n": 7555
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 18763
+   "n": 18827
   },
   {
    "cred": "support/support",
-   "n": 2288
+   "n": 2349
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
@@ -169,57 +169,57 @@
   },
   {
    "cred": "root/123456",
-   "n": 758
+   "n": 761
   },
   {
    "cred": "root/1234",
-   "n": 711
+   "n": 714
   },
   {
    "cred": "root/12345",
-   "n": 696
+   "n": 699
   },
   {
    "cred": "root/111111",
-   "n": 671
+   "n": 673
   },
   {
    "cred": "admin/admin",
-   "n": 635
+   "n": 641
   },
   {
    "cred": "root/admin",
-   "n": 616
+   "n": 619
   },
   {
    "cred": "root/12345678",
-   "n": 616
+   "n": 619
   },
   {
    "cred": "root/123123",
-   "n": 613
+   "n": 615
   },
   {
    "cred": "root/123456789",
-   "n": 603
+   "n": 606
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 103551
+   "n": 103704
   },
   {
    "username": "0",
-   "n": 18763
+   "n": 18827
   },
   {
    "username": "ubuntu",
-   "n": 13682
+   "n": 13688
   },
   {
    "username": "admin",
-   "n": 12170
+   "n": 12193
   },
   {
    "username": "user",
@@ -231,7 +231,7 @@
   },
   {
    "username": "support",
-   "n": 3791
+   "n": 3852
   },
   {
    "username": "test",
@@ -261,7 +261,7 @@
   },
   {
    "cmd": "echo xsec",
-   "n": 14192
+   "n": 14196
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -293,7 +293,7 @@
   },
   {
    "cmd": "uname -a",
-   "n": 378
+   "n": 379
   },
   {
    "cmd": "echo SHELL_TEST",
@@ -8403,12 +8403,52 @@
   },
   {
    "hour": "2026-12-21T03",
-   "n": 85
+   "n": 153
+  },
+  {
+   "hour": "2026-12-21T04",
+   "n": 287
+  },
+  {
+   "hour": "2026-12-21T05",
+   "n": 1488
+  },
+  {
+   "hour": "2026-12-21T06",
+   "n": 102
+  },
+  {
+   "hour": "2026-12-21T07",
+   "n": 944
+  },
+  {
+   "hour": "2026-12-21T08",
+   "n": 1058
+  },
+  {
+   "hour": "2026-12-21T09",
+   "n": 635
+  },
+  {
+   "hour": "2026-12-21T10",
+   "n": 48
+  },
+  {
+   "hour": "2026-12-21T11",
+   "n": 48
+  },
+  {
+   "hour": "2026-12-21T12",
+   "n": 103
+  },
+  {
+   "hour": "2026-12-21T13",
+   "n": 50
   }
  ],
  "latest_digest": {
-  "day": "2026-12-19",
-  "text": "LogKompass honeypot-01, 2026-12-19\n\n[template fallback, model output failed validation]\n12086 auth events from 251 IPs, 45 percent below the 7-day average.\nLoudest source 92.118.39.71, US, Unmanaged Ltd, 4325 attempts, first seen 2026-09-29.\n46 failed attempts, most targeted usernames root, support, 0; 2081 accepted.\nHigh: R05_new_country_success for 185.246.128.133 (SE, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-20T07:07:14Z",
-  "created_at": "2026-12-20T07:07:14Z"
+  "day": "2026-12-20",
+  "text": "LogKompass honeypot-01, 2026-12-20\n\n[template fallback, model output failed validation]\n24169 auth events from 210 IPs, 31 percent above the 7-day average.\nLoudest source 195.178.110.227, BG, Techoff Srv Limited, 5666 attempts, first seen 2026-09-28.\n51 failed attempts, most targeted usernames root, 0, support; 3327 accepted.\nHigh: R05_new_country_success for 106.75.153.103 (CN, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-21T07:07:21Z",
+  "created_at": "2026-12-21T07:07:21Z"
  }
 }
