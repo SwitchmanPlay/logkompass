@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1947767,
-  "distinct_ips": 10902
+  "events": 1952630,
+  "distinct_ips": 10926
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 799163
+   "n": 802068
   },
   {
    "kind": "cowrie_session",
-   "n": 390254
+   "n": 390925
   },
   {
    "kind": "cowrie_connect",
-   "n": 390253
+   "n": 390923
   },
   {
    "kind": "cowrie_login_success",
-   "n": 365954
+   "n": 366566
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 2143
+   "n": 2148
   }
  ],
  "top_ips": [
@@ -59,7 +59,7 @@
   },
   {
    "ip": "92.118.39.77",
-   "n": 44882,
+   "n": 46940,
    "country": "US",
    "as_org": "Unmanaged Ltd"
   },
@@ -82,16 +82,16 @@
    "as_org": "Unmanaged Ltd"
   },
   {
+   "ip": "2.57.122.209",
+   "n": 26186,
+   "country": "RO",
+   "as_org": "Unmanaged Ltd"
+  },
+  {
    "ip": "109.160.32.32",
    "n": 26156,
    "country": "BG",
    "as_org": "TechTies Inc."
-  },
-  {
-   "ip": "2.57.122.209",
-   "n": 25560,
-   "country": "RO",
-   "as_org": "Unmanaged Ltd"
   },
   {
    "ip": "80.94.92.179",
@@ -103,35 +103,35 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 1037602
+   "n": 1037612
   },
   {
    "country": "US",
-   "n": 449432
+   "n": 453003
   },
   {
    "country": "RO",
-   "n": 207676
+   "n": 208381
   },
   {
    "country": "CH",
-   "n": 52962
+   "n": 53037
   },
   {
    "country": "DE",
-   "n": 22300
+   "n": 22377
   },
   {
    "country": "CN",
-   "n": 22247
+   "n": 22249
   },
   {
    "country": "SE",
-   "n": 20813
+   "n": 20902
   },
   {
    "country": "KR",
-   "n": 15569
+   "n": 15575
   },
   {
    "country": "MY",
@@ -145,123 +145,123 @@
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 19102
+   "n": 19154
   },
   {
    "cred": "support/support",
-   "n": 2638
+   "n": 2699
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
-   "n": 1546
+   "n": 1550
   },
   {
    "cred": "rootssssss23424123123/rootssssss23424123123",
-   "n": 1169
+   "n": 1170
   },
   {
    "cred": "root/root3245gs5662d34111111111",
-   "n": 1109
+   "n": 1110
   },
   {
    "cred": "root/3245gs5662d34",
-   "n": 864
+   "n": 868
   },
   {
    "cred": "root/123456",
-   "n": 781
+   "n": 784
   },
   {
    "cred": "root/1234",
-   "n": 735
+   "n": 738
   },
   {
    "cred": "root/12345",
-   "n": 720
+   "n": 722
   },
   {
    "cred": "root/111111",
-   "n": 690
+   "n": 693
   },
   {
    "cred": "admin/admin",
-   "n": 680
+   "n": 685
   },
   {
    "cred": "root/admin",
-   "n": 639
+   "n": 640
   },
   {
    "cred": "root/12345678",
-   "n": 637
+   "n": 639
   },
   {
    "cred": "root/123123",
-   "n": 633
+   "n": 634
   },
   {
    "cred": "root/123456789",
-   "n": 625
+   "n": 627
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 107928
+   "n": 108151
   },
   {
    "username": "0",
-   "n": 19102
+   "n": 19154
   },
   {
    "username": "ubuntu",
-   "n": 14026
+   "n": 14046
   },
   {
    "username": "admin",
-   "n": 12695
+   "n": 12735
   },
   {
    "username": "user",
-   "n": 5435
+   "n": 5440
   },
   {
    "username": "support",
-   "n": 4163
+   "n": 4226
   },
   {
    "username": "deploy",
-   "n": 4116
+   "n": 4121
   },
   {
    "username": "test",
-   "n": 3603
+   "n": 3609
   },
   {
    "username": "user1",
-   "n": 2234
+   "n": 2235
   },
   {
    "username": "debian",
-   "n": 2195
+   "n": 2196
   },
   {
    "username": "claude",
-   "n": 1885
+   "n": 1887
   },
   {
    "username": "guest",
-   "n": 1803
+   "n": 1804
   }
  ],
  "top_commands": [
   {
    "cmd": "uname -s -v -n -r -m",
-   "n": 273164
+   "n": 273502
   },
   {
    "cmd": "echo xsec",
-   "n": 14230
+   "n": 14237
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -277,11 +277,11 @@
   },
   {
    "cmd": "cd ~; chattr -ia .ssh; lockr -ia .ssh",
-   "n": 3549
+   "n": 3555
   },
   {
    "cmd": "cd ~ && rm -rf .ssh && mkdir .ssh && echo \"ssh-rsa AAAAB3NzaC1yc2EAAAABJQAAAQEAr",
-   "n": 3438
+   "n": 3443
   },
   {
    "cmd": "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH\nu",
@@ -8631,7 +8631,47 @@
   },
   {
    "hour": "2026-12-23T12",
-   "n": 1072
+   "n": 1179
+  },
+  {
+   "hour": "2026-12-23T13",
+   "n": 1198
+  },
+  {
+   "hour": "2026-12-23T14",
+   "n": 225
+  },
+  {
+   "hour": "2026-12-23T15",
+   "n": 498
+  },
+  {
+   "hour": "2026-12-23T16",
+   "n": 261
+  },
+  {
+   "hour": "2026-12-23T17",
+   "n": 118
+  },
+  {
+   "hour": "2026-12-23T18",
+   "n": 64
+  },
+  {
+   "hour": "2026-12-23T19",
+   "n": 659
+  },
+  {
+   "hour": "2026-12-23T20",
+   "n": 1639
+  },
+  {
+   "hour": "2026-12-23T21",
+   "n": 64
+  },
+  {
+   "hour": "2026-12-23T22",
+   "n": 30
   }
  ],
  "latest_digest": {
