@@ -1,29 +1,29 @@
 {
  "generated_from": "LogKompass Cowrie sensor",
  "totals": {
-  "events": 1952630,
-  "distinct_ips": 10926
+  "events": 1955237,
+  "distinct_ips": 10952
  },
  "by_kind": [
   {
    "kind": "cowrie_command",
-   "n": 802068
-  },
-  {
-   "kind": "cowrie_session",
-   "n": 390925
+   "n": 803974
   },
   {
    "kind": "cowrie_connect",
-   "n": 390923
+   "n": 391177
+  },
+  {
+   "kind": "cowrie_session",
+   "n": 391177
   },
   {
    "kind": "cowrie_login_success",
-   "n": 366566
+   "n": 366759
   },
   {
    "kind": "cowrie_login_failed",
-   "n": 2148
+   "n": 2150
   }
  ],
  "top_ips": [
@@ -47,7 +47,7 @@
   },
   {
    "ip": "195.178.110.228",
-   "n": 51573,
+   "n": 53467,
    "country": "BG",
    "as_org": "Techoff Srv Limited"
   },
@@ -103,31 +103,31 @@
  "top_countries": [
   {
    "country": "BG",
-   "n": 1037612
+   "n": 1039514
   },
   {
    "country": "US",
-   "n": 453003
+   "n": 453228
   },
   {
    "country": "RO",
-   "n": 208381
+   "n": 208437
   },
   {
    "country": "CH",
-   "n": 53037
+   "n": 53079
   },
   {
    "country": "DE",
-   "n": 22377
+   "n": 22411
   },
   {
    "country": "CN",
-   "n": 22249
+   "n": 22265
   },
   {
    "country": "SE",
-   "n": 20902
+   "n": 20967
   },
   {
    "country": "KR",
@@ -139,17 +139,17 @@
   },
   {
    "country": "BR",
-   "n": 7602
+   "n": 7624
   }
  ],
  "top_credentials": [
   {
    "cred": "0/0",
-   "n": 19154
+   "n": 19185
   },
   {
    "cred": "support/support",
-   "n": 2699
+   "n": 2739
   },
   {
    "cred": "345gs5662d34/345gs5662d34",
@@ -169,15 +169,15 @@
   },
   {
    "cred": "root/123456",
-   "n": 784
+   "n": 785
   },
   {
    "cred": "root/1234",
-   "n": 738
+   "n": 740
   },
   {
    "cred": "root/12345",
-   "n": 722
+   "n": 723
   },
   {
    "cred": "root/111111",
@@ -185,7 +185,7 @@
   },
   {
    "cred": "admin/admin",
-   "n": 685
+   "n": 688
   },
   {
    "cred": "root/admin",
@@ -193,7 +193,7 @@
   },
   {
    "cred": "root/12345678",
-   "n": 639
+   "n": 640
   },
   {
    "cred": "root/123123",
@@ -201,33 +201,33 @@
   },
   {
    "cred": "root/123456789",
-   "n": 627
+   "n": 628
   }
  ],
  "top_usernames": [
   {
    "username": "root",
-   "n": 108151
+   "n": 108237
   },
   {
    "username": "0",
-   "n": 19154
+   "n": 19185
   },
   {
    "username": "ubuntu",
-   "n": 14046
+   "n": 14047
   },
   {
    "username": "admin",
-   "n": 12735
+   "n": 12762
   },
   {
    "username": "user",
-   "n": 5440
+   "n": 5441
   },
   {
    "username": "support",
-   "n": 4226
+   "n": 4266
   },
   {
    "username": "deploy",
@@ -235,7 +235,7 @@
   },
   {
    "username": "test",
-   "n": 3609
+   "n": 3610
   },
   {
    "username": "user1",
@@ -261,7 +261,7 @@
   },
   {
    "cmd": "echo xsec",
-   "n": 14237
+   "n": 14238
   },
   {
    "cmd": "/bin/./uname -s -v -n -r -m",
@@ -8671,7 +8671,31 @@
   },
   {
    "hour": "2026-12-23T22",
-   "n": 30
+   "n": 242
+  },
+  {
+   "hour": "2026-12-23T23",
+   "n": 108
+  },
+  {
+   "hour": "2026-12-24T00",
+   "n": 45
+  },
+  {
+   "hour": "2026-12-24T01",
+   "n": 64
+  },
+  {
+   "hour": "2026-12-24T02",
+   "n": 143
+  },
+  {
+   "hour": "2026-12-24T03",
+   "n": 1089
+  },
+  {
+   "hour": "2026-12-24T04",
+   "n": 946
   }
  ],
  "latest_digest": {
