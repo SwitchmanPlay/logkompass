@@ -105,10 +105,10 @@ def test_prune_deletes_old_events():
 
 def test_digest_record_is_upserted_per_day():
     store = memory_store()
-    store.record_digest("2026-09-20", "a", "qwen3", "local_llm", 6400, "2026-09-21T06:00:00Z")
     store.record_digest(
-        "2026-09-20", "b", "template", "template_fallback", None, "2026-09-21T07:00:00Z"
+        "2026-09-20", "a", "template", "template_fallback", None, "2026-09-21T06:00:00Z"
     )
+    store.record_digest("2026-09-20", "b", "qwen3", "local_llm", 6400, "2026-09-21T07:00:00Z")
     row = store.last_digest()
     assert row["text"] == "b"
-    assert row["path"] == "template_fallback"
+    assert row["path"] == "local_llm"

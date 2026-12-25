@@ -48,7 +48,7 @@ def resolve_secret(
     name = value[4:].strip()
     if not name:
         raise ConfigError(f"{label} is missing an environment variable name")
-    resolved = environ.get(name)
+    resolved = (environ.get(name) or "").strip()
     if resolved:
         return resolved
     if required:

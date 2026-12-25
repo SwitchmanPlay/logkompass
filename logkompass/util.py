@@ -10,6 +10,15 @@ from datetime import UTC, datetime, timedelta
 UTC = UTC
 
 IPV4_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+# A model that leaked its reasoning or restated the task. A clean briefing has none of these.
+REASONING_RE = re.compile(
+    r"(here'?s a thinking|thinking process|the user wants|(i|we) need to (write|output)|"
+    r"i'?ll write|i will write|let me (analyze|think|write|start)|as an ai|"
+    r"chain of thought|analyz(e|ing) the (json|request|data|input)|the json summary|"
+    r"to summar(ize|ise)|\bstep \d\b|based on the (json|provided|input)|"
+    r"i'?m going to|i should (write|start|note))",
+    re.IGNORECASE,
+)
 
 
 def now_utc() -> datetime:

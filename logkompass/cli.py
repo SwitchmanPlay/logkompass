@@ -165,6 +165,7 @@ def cmd_digest(args) -> int:
     cfg = Config.load(find_config(args.config))
     if args.db:
         cfg.paths.db = args.db
+    mask = args.mask or cfg.notify.mask_ips
     store = None
     if args.input:
         aggregate = json.loads(Path(args.input).read_text())
@@ -174,13 +175,12 @@ def cmd_digest(args) -> int:
             store,
             resolve_day(store, args.day),
             host=cfg.host,
-            mask=args.mask,
+            mask=mask,
             owner_ips=cfg.rules.owner_ips,
             baseline_min_days=cfg.rules.baseline_min_days,
         )
     client = None if args.no_model else make_client(cfg)
     result = make_digest(aggregate, client=client)
-    mask = args.mask or cfg.notify.mask_ips
     message = format_message(result, mask=mask)
 
     # Recorded before sending, because the streak decides whether to add a warning.

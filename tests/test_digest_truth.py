@@ -278,3 +278,93 @@ def test_probe_fails_once_the_streak_reaches_two(tmp_path):
     check = check_digest(cfg)
     assert not check.ok
     assert "2" in check.detail
+
+
+LEAK = "LogKompass h, 2026-10-18\n\nWe need to output exactly five lines, plain text.\nWe have:\na\nb\nc\n\nmodel: m via p, 294.9 s"
+
+
+def test_an_old_reasoning_leak_does_not_count_as_ai(tmp_path):
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE digests (day TEXT PRIMARY KEY, text TEXT NOT NULL, model TEXT NOT NULL,"
+        " path TEXT NOT NULL, latency_ms INTEGER, created_at TEXT NOT NULL)"
+    )
+    conn.executemany(
+        "INSERT INTO digests VALUES (?, ?, 'm', ?, NULL, 'x')",
+        [("2026-10-16", "LogKompass h\n\n14467 events.", "cloud_llm"),
+         ("2026-10-17", "t", "template_fallback"), ("2026-10-18", LEAK, "cloud_llm")],
+    )
+    conn.commit()
+    conn.close()
+    with Store.open(db) as store:
+        assert store.fallback_streak() == (2, "2026-10-16")
+        assert store.last_digest()["status"] == "rejected"
+
+
+def test_a_later_template_run_does_not_replace_an_ai_digest():
+    store = memory_store()
+    record(store, "2026-12-01", "ai")
+    record(store, "2026-12-01", "disabled")
+    record(store, "2026-12-01", "unreachable")
+    assert store.last_digest()["status"] == "ai"
+    record(store, "2026-12-02", "unreachable")
+    record(store, "2026-12-02", "ai")
+    assert store.last_digest()["status"] == "ai"
+
+
+def test_the_key_is_redacted_when_the_http_library_quotes_it():
+    from logkompass.llm import clean_detail
+
+    # http.client complains with the repr of the header, so the newline is escaped.
+    detail = "ValueError: Invalid header value b'Bearer sk-or-abc123\\n'"
+    assert "abc123" not in clean_detail(detail, "sk-or-abc123\n")
+    assert "abc123" not in clean_detail(detail, None)
+
+
+def test_secrets_are_stripped():
+    from logkompass.config import resolve_secret
+
+    assert resolve_secret("env:K", env={"K": " abc \n"}) == "abc"
+    assert resolve_secret("env:K", env={"K": " \n"}, required=False) is None
+
+
+def test_mask_ips_also_covers_what_the_model_gets(tmp_path, monkeypatch):
+    from helpers import make_event
+
+    db = tmp_path / "lk.db"
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f'host = "h"\n[paths]\ndb = "{db.as_posix()}"\n[notify]\nmask_ips = true\n'
+    )
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts="2026-12-02T10:00:00Z")])
+    transport = StubTransport(["x"])
+    monkeypatch.setattr(
+        cli, "make_client", lambda cfg: LlmClient(cfg.providers, transport=transport, retries=0)
+    )
+    run_digest(config, "2026-12-02")
+    prompt = transport.calls[0]["payload"]["messages"][1]["content"]
+    assert "198.51.100.x" in prompt and "198.51.100.7" not in prompt
+
+
+def test_a_dripping_reply_hits_a_total_deadline(monkeypatch):
+    from logkompass import llm
+
+    class Drip:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read1(self, _size):
+            clock[0] += 40
+            return b" "
+
+    clock = [0.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda *_a, **_k: Drip())
+    with pytest.raises(TimeoutError):
+        llm.default_transport("http://x", {}, {}, 45)
+    assert clock[0] <= 45 * llm.TOTAL_TIMEOUT_FACTOR + 40

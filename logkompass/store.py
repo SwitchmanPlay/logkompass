@@ -13,7 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from .models import ACCEPTED_KINDS, FAILED_KINDS, Actor, Event, Finding
-from .util import day_bounds, mask_text, now_utc, parse_iso
+from .util import REASONING_RE, day_bounds, mask_text, now_utc, parse_iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -169,7 +169,19 @@ class Store:
             for column in columns:
                 if column not in existing:
                     self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        self._flag_old_leaks()
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _flag_old_leaks(self) -> None:
+        """Before validation was strict, leaked reasoning was once stored as a briefing."""
+        rows = self.conn.execute(
+            "SELECT day, text FROM digests WHERE status IS NULL AND path != 'template_fallback'"
+        ).fetchall()
+        for row in rows:
+            if REASONING_RE.search(row["text"]):
+                self.conn.execute(
+                    "UPDATE digests SET status = 'rejected' WHERE day = ?", (row["day"],)
+                )
 
     def close(self) -> None:
         self.conn.close()
@@ -292,6 +304,13 @@ class Store:
         provider: str | None = None,
         errors: str | None = None,
     ) -> None:
+        """Store the digest of a day. A template never replaces what a model wrote."""
+        if path == "template_fallback" and self.conn.execute(
+            "SELECT 1 FROM digests WHERE day = ? AND path != 'template_fallback'"
+            " AND IFNULL(status, 'ai') = 'ai'",
+            (day,),
+        ).fetchone():
+            return
         self.conn.execute(
             "INSERT OR REPLACE INTO digests"
             " (day, text, model, path, latency_ms, created_at, status, provider, errors)"
@@ -488,7 +507,7 @@ class Store:
         for row in rows:
             if row["status"] == "disabled":
                 continue
-            if row["path"] != "template_fallback":
+            if row["path"] != "template_fallback" and row["status"] in (None, "ai"):
                 return streak, row["day"]
             streak += 1
         return streak, None

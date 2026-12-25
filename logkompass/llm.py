@@ -22,6 +22,10 @@ from .config import Provider
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 MAX_ERROR_BODY = 2048
 MAX_DETAIL = 300
+BEARER_RE = re.compile(r"Bearer\s+[^\s'\"\\]+")
+# timeout_seconds limits one read. Hosted models send keep-alive blanks while they queue,
+# so a reply also gets a limit as a whole (one took 295 s with a 45 s timeout).
+TOTAL_TIMEOUT_FACTOR = 3
 
 
 @dataclass(frozen=True)
@@ -72,8 +76,14 @@ def strip_thinking(text: str) -> str:
 def default_transport(url: str, payload: dict, headers: dict, timeout: float) -> dict:
     body = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    deadline = time.monotonic() + timeout * TOTAL_TIMEOUT_FACTOR
+    chunks = []
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-        return json.loads(response.read().decode("utf-8", "replace"))
+        while chunk := response.read1(65536):
+            chunks.append(chunk)
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"no complete reply within {timeout * TOTAL_TIMEOUT_FACTOR} s")
+    return json.loads(b"".join(chunks).decode("utf-8", "replace"))
 
 
 def fetch_openrouter_models(timeout: float = 20) -> list[dict]:
@@ -134,8 +144,9 @@ def classify(error: Exception) -> tuple[str, str]:
 
 def clean_detail(detail: str, secret: str | None) -> str:
     """One short line without the API key. Redact first: a cut could leave half a key."""
-    if secret:
-        detail = detail.replace(secret, "[redacted]")
+    if secret and secret.strip():
+        detail = detail.replace(secret.strip(), "[redacted]")
+    detail = BEARER_RE.sub("Bearer [redacted]", detail)
     return " ".join(detail.split())[:MAX_DETAIL]
 
 

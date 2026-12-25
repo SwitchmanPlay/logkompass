@@ -40,7 +40,7 @@ UP_DOWN_RE = re.compile(
 )
 # Digits that belong to a term, not to a claim about this day.
 TERMS_RE = re.compile(
-    r"\b(?:7[- ]days?|24[- ]?h(?:ours?|rs?)?|ports? 22|fail2ban|ipv[46]|ssh-?2|2fa|sha-?256|ed25519)\b",
+    r"\b(?:(?:7|seven)[- ]days?|(?:two|multi)-?factor|24[- ]?h(?:ours?|rs?)?|ports? 22|fail2ban|ipv[46]|ssh-?2|2fa|sha-?256|ed25519)\b",
     re.I,
 )
 NUMBER_WORDS_RE = re.compile(
@@ -49,6 +49,50 @@ NUMBER_WORDS_RE = re.compile(
     r"|hundreds?|thousands?|millions?|billions?|dozens?)\b",
     re.I,
 )
+SMALL_NUMBERS = {
+    word: value
+    for value, word in enumerate(
+        ("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"), start=2
+    )
+}
+SMALL_NUMBER_RE = re.compile(rf"\b(?:{'|'.join(SMALL_NUMBERS)})\b", re.I)
+MULTIPLES = {"half": 0.5, "double": 2, "doubled": 2, "twice": 2, "triple": 3, "tripled": 3,
+             "quadruple": 4, "quadrupled": 4}
+MULTIPLE_RE = re.compile(rf"\b(?:{'|'.join(MULTIPLES)})\b(?!-?check)", re.I)
+AVERAGE_RE = re.compile(r"\b(?:average|baseline|usual|normal)\b", re.I)
+IN_LINE_RE = re.compile(r"\b(?:in line with|equal to|same as|matches|on par with)\b", re.I)
+# Nothing in the aggregate is a link or a command, so either one was made up or injected.
+LINK_OR_COMMAND_RE = re.compile(
+    r"https?:|\bwww\.|\b[\w-]+\.(?:com|net|org|io|ru|cn|info|biz|xyz|top|sh|me|co|dev|app|site|online)\b"
+    r"|\b(?:curl|wget)\b|\||`",
+    re.I,
+)
+BREACH_RE = re.compile(
+    r"\b(?:was|were|is|are|been|got) (?!not\b|never\b)(?:\w+ )?(?:compromised|breached|hacked)\b"
+    r"|\b(?:critical|confirmed|successful|severe) (?:\w+ )?(?:breach|compromise|intrusion)\b",
+    re.I,
+)
+NOTHING_RE = re.compile(r"\b(?:no|nothing|not|none|never|without)\b[^.;,]*", re.I)
+# The usual sources of SSH attacks. A country missing here goes unchecked.
+COUNTRIES = {
+    "Argentina": "AR", "Australia": "AU", "Austria": "AT", "Bangladesh": "BD", "Belarus": "BY",
+    "Belgium": "BE", "Brazil": "BR", "Bulgaria": "BG", "Canada": "CA", "Chile": "CL",
+    "China": "CN", "Colombia": "CO", "Czechia": "CZ", "Czech Republic": "CZ", "Denmark": "DK",
+    "Egypt": "EG", "Finland": "FI", "France": "FR", "Germany": "DE", "Greece": "GR",
+    "Hong Kong": "HK", "Hungary": "HU", "India": "IN", "Indonesia": "ID", "Iran": "IR",
+    "Ireland": "IE", "Israel": "IL", "Italy": "IT", "Japan": "JP", "Kazakhstan": "KZ",
+    "Lithuania": "LT", "Luxembourg": "LU", "Malaysia": "MY", "Mexico": "MX", "Moldova": "MD",
+    "Netherlands": "NL", "Nigeria": "NG", "North Korea": "KP", "Norway": "NO", "Pakistan": "PK",
+    "Panama": "PA", "Philippines": "PH", "Poland": "PL", "Portugal": "PT", "Romania": "RO",
+    "Russia": "RU", "Saudi Arabia": "SA", "Serbia": "RS", "Seychelles": "SC", "Singapore": "SG",
+    "Slovakia": "SK", "Slovenia": "SI", "South Africa": "ZA", "South Korea": "KR", "Spain": "ES",
+    "Sweden": "SE", "Switzerland": "CH", "Taiwan": "TW", "Thailand": "TH", "Turkey": "TR",
+    "Ukraine": "UA", "United Kingdom": "GB", "United States": "US", "Vietnam": "VN",
+}
+COUNTRY_NAME_RE = re.compile(rf"\b(?:{'|'.join(COUNTRIES)})\b")
+# Codes that are also words in a briefing ("IT", "ID") prove nothing.
+COUNTRY_CODES = set(COUNTRIES.values()) - {"IT", "ID", "IN", "NO", "IS", "ME", "CO", "SC", "PA"}
+COUNTRY_CODE_RE = re.compile(rf"(?<![\w.-])(?:{'|'.join(sorted(COUNTRY_CODES))})(?![\w-])")
 SEVERE = r"(?:high|critical|severe|serious)"
 NO_HIGH_RE = re.compile(
     rf"\b(?:no|zero|0|not an?y?|without(?: any)?)\s+(?:[\w/]+,?\s+){{0,2}}{SEVERE}\b(?:[- ]severity)?(?: findings?)?"
@@ -108,6 +152,15 @@ class Facts:
             if isinstance(value, str)
             for match in re.findall(r"^\d{4}-\d{2}-\d{2}(?=$|T)", value)
         }
+        self.country_of = {
+            shown: item["country"]
+            for item in top_ips
+            if item.get("ip") and item.get("country")
+            for shown in (str(item["ip"]), mask_ip(str(item["ip"])))
+        }
+        self.countries = set(aggregate.get("countries") or {}) | set(self.country_of.values())
+        for finding in findings:
+            self.countries |= set(re.findall(r"^[A-Z]{2}(?=,)", str(finding.get("detail") or "")))
         self.networks = {str(item["as_org"]) for item in top_ips if item.get("as_org")}
         self.names = {str(aggregate.get("host") or "")}
         self.usernames = {
@@ -167,7 +220,9 @@ def _check_severity(text: str, facts: Facts) -> str | None:
         if denial:
             return f"claims there is no high finding, but there is one: {denial.group(0)}"
         return None
-    claim = HIGH_CLAIM_RE.search(NO_HIGH_RE.sub(BLANK, text))
+    claim = HIGH_CLAIM_RE.search(NO_HIGH_RE.sub(BLANK, text)) or BREACH_RE.search(
+        NOTHING_RE.sub(BLANK, text)
+    )
     return f"claims a high finding that does not exist: {claim.group(0).strip()}" if claim else None
 
 
@@ -212,10 +267,52 @@ def _percent_ok(match: re.Match, ratio: float | None) -> bool:
     return direction is None or (change >= 0 if direction.group("up") else change <= 0)
 
 
+def _check_countries(text: str, facts: Facts) -> str | None:
+    for network in facts.networks:  # "China Telecom", "US Dedicated"
+        text = re.sub(_token(network), BLANK, text, flags=re.I)
+    for line in text.splitlines():
+        named = {COUNTRIES[name]: name for name in COUNTRY_NAME_RE.findall(line)}
+        named |= {code: code for code in COUNTRY_CODE_RE.findall(line)}
+        for code, wording in named.items():
+            if code not in facts.countries:
+                return f"a country that is not in the aggregate: {wording}"
+        for ip, country in facts.country_of.items():
+            if named and country not in named and re.search(_token(ip), line):
+                return f"the wrong country for {ip}: {', '.join(named.values())}"
+    return None
+
+
+def _check_trend(text: str, facts: Facts) -> str | None:
+    """Wordings such as "well below the average", which carry no number to compare."""
+    for line in text.splitlines():
+        for match in MULTIPLE_RE.finditer(line):
+            wanted = MULTIPLES[match.group(0).lower()]
+            if facts.ratio is None or abs(facts.ratio - wanted) > wanted * 0.15:
+                return f"a multiple that does not match the 7-day comparison: {match.group(0)}"
+        average = AVERAGE_RE.search(line)
+        if not average:
+            continue
+        before = line[max(0, average.start() - 40):average.start()]
+        directions = list(UP_DOWN_RE.finditer(before))
+        if directions:
+            word = directions[-1]
+            if re.search(r"\b(?:not|no|neither|nor)\b[^.;]*$", before[:word.start()], re.I):
+                continue
+            if facts.ratio is None or (facts.ratio < 1 if word.group("up") else facts.ratio > 1):
+                return f"a trend that does not match the 7-day comparison: {word.group(0)}"
+        same = IN_LINE_RE.search(before)
+        if same and not directions and (facts.ratio is None or abs(facts.ratio - 1) > 0.15):
+            return f"a trend that does not match the 7-day comparison: {same.group(0)}"
+    return None
+
+
 def _check_numbers(text: str, facts: Facts) -> str | None:
     word = NUMBER_WORDS_RE.search(text)
     if word:
         return f"a number written as a word: {word.group(0)}"
+    for match in SMALL_NUMBER_RE.finditer(text):
+        if SMALL_NUMBERS[match.group(0).lower()] not in facts.numbers:
+            return f"a number that is not in the aggregate: {match.group(0)}"
     for match in PERCENT_RE.finditer(text):
         if not _percent_ok(match, facts.ratio):
             return f"a percentage that does not match the 7-day comparison: {match.group(0)}"
@@ -245,6 +342,7 @@ def find_problem(aggregate: dict, lines: list[str]) -> str | None:
     facts = Facts(aggregate)
     text = re.sub(r"[\u2010-\u2013]", "-", "\n".join(lines))
     text = re.sub(r"[\u00a0\u2009\u202f]", " ", text)
+    wrong_country = _check_countries(text, facts)  # needs the IPs still in place
     text, problem = _check_ips(text, facts)
     if problem:
         return problem
@@ -254,4 +352,11 @@ def find_problem(aggregate: dict, lines: list[str]) -> str | None:
     # R03_high_value_user contains "high". Short forms ("R05") are fine too.
     for rule_id in sorted(facts.rule_ids, key=len, reverse=True):
         text = re.sub(f"{_token(rule_id)}|{_token(rule_id.split('_')[0])}", BLANK, text)
-    return _check_severity(text, facts) or _check_numbers(_blank_names(text, facts), facts)
+    problem = _check_severity(text, facts) or wrong_country
+    if problem:
+        return problem
+    text = _blank_names(text, facts)
+    injected = LINK_OR_COMMAND_RE.search(text)
+    if injected:
+        return f"a link or a shell command: {injected.group(0)}"
+    return _check_numbers(text, facts) or _check_trend(text, facts)
