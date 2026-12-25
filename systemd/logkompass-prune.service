@@ -1,0 +1,30 @@
+[Unit]
+Description=LogKompass delete events older than the retention window
+
+[Service]
+Type=oneshot
+User=logkompass
+Group=logkompass
+# The config refers to secrets by name, so it needs them even here.
+EnvironmentFile=-/etc/logkompass/env
+WorkingDirectory=/opt/logkompass
+ExecStart=/opt/logkompass/.venv/bin/logkompass --config /etc/logkompass/config.toml prune
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=600
+
+# hardening: one local database, no network
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/logkompass
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

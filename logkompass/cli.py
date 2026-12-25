@@ -268,11 +268,18 @@ def cmd_stats(args) -> int:
 def cmd_prune(args) -> int:
     cfg, store = load(args)
     try:
-        result = store.prune(args.days or cfg.retention_days)
+        result = store.prune(args.days if args.days is not None else cfg.retention_days)
     finally:
         store.close()
     emit(result)
     return 0
+
+
+def positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -314,7 +321,7 @@ def build_parser() -> argparse.ArgumentParser:
     stats.set_defaults(func=cmd_stats)
 
     prune = sub.add_parser("prune", help="delete events older than the retention window")
-    prune.add_argument("--days", type=int)
+    prune.add_argument("--days", type=positive_int, help="default: retention_days")
     prune.set_defaults(func=cmd_prune)
     return parser
 

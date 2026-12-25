@@ -9,10 +9,11 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from .models import ACCEPTED_KINDS, FAILED_KINDS, Actor, Event, Finding
-from .util import day_bounds, parse_iso
+from .util import day_bounds, mask_text, now_utc, parse_iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -316,18 +317,56 @@ class Store:
             )
 
     def prune(self, days: int) -> dict:
-        from datetime import timedelta
+        """Delete what is older than `days` full UTC days, in one transaction.
 
-        from .util import iso, now_utc
+        Digests stay as a history of which model answered, without addresses.
+        """
+        cutoff_day = (now_utc() - timedelta(days=days)).date().isoformat()
+        # Whole days only: a day's findings are recomputed from all of its events.
+        cutoff = day_bounds(cutoff_day)[0]
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            events = self.conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,)).rowcount
+            findings = self.conn.execute(
+                "DELETE FROM findings WHERE day < ?", (cutoff_day,)
+            ).rowcount
+            if self.conn.execute("PRAGMA table_info(findings_legacy)").fetchall():
+                findings += self.conn.execute(
+                    "DELETE FROM findings_legacy WHERE ts < ?", (cutoff,)
+                ).rowcount
+            actors = self.conn.execute(
+                "DELETE FROM actors WHERE ip NOT IN"
+                " (SELECT DISTINCT ip FROM events WHERE ip IS NOT NULL)"
+            ).rowcount
+            masked = self._mask_old_digests(cutoff_day)
+            # The dashboard still shows how much was ever captured.
+            self.conn.execute(
+                "INSERT INTO state (key, value) VALUES ('pruned_events_total', ?)"
+                " ON CONFLICT(key) DO UPDATE"
+                " SET value = CAST(value AS INTEGER) + excluded.value",
+                (str(events),),
+            )
+        return {
+            "cutoff": cutoff,
+            "events": events,
+            "findings": findings,
+            "actors": actors,
+            "digests_masked": masked,
+        }
 
-        cutoff = iso(now_utc() - timedelta(days=days))
-        events = self.conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,)).rowcount
-        findings = self.conn.execute("DELETE FROM findings WHERE day < ?", (cutoff[:10],)).rowcount
-        actors = self.conn.execute(
-            "DELETE FROM actors WHERE ip NOT IN (SELECT DISTINCT ip FROM events WHERE ip IS NOT NULL)"
-        ).rowcount
-        self.conn.commit()
-        return {"cutoff": cutoff, "events": events, "findings": findings, "actors": actors}
+    def _mask_old_digests(self, before_day: str) -> int:
+        masked = 0
+        rows = self.conn.execute(
+            "SELECT day, text, errors FROM digests WHERE day < ?", (before_day,)
+        ).fetchall()
+        for row in rows:
+            text = mask_text(row["text"])
+            if text != row["text"] or row["errors"] is not None:
+                self.conn.execute(
+                    "UPDATE digests SET text = ?, errors = NULL WHERE day = ?", (text, row["day"])
+                )
+                masked += 1
+        return masked
 
     # ---------- reads ----------
 

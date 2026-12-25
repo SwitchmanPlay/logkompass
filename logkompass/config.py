@@ -219,6 +219,10 @@ class Config:
             notify.chat_id, env=env, label="[notify] chat_id", required=True
         )
 
+        retention_days = data.get("retention_days", 90)
+        if type(retention_days) is not int or retention_days < 1:
+            raise ConfigError("retention_days must be a whole number of at least 1")
+
         return cls(
             paths=paths,
             collect=collect,
@@ -226,7 +230,7 @@ class Config:
             providers=providers,
             notify=notify,
             host=str(data.get("host") or socket.gethostname()),
-            retention_days=int(data.get("retention_days", 90)),
+            retention_days=retention_days,
         )
 
     @classmethod
