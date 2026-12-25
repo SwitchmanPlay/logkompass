@@ -15,10 +15,10 @@ SSHD = Path(__file__).parent / "fixtures" / "sshd_lines.txt"
 
 
 def test_journal_command_includes_the_cursor():
-    assert build_command("ssh", None, 100) == [
-        "journalctl", "-u", "ssh", "-o", "json", "--no-pager", "-n", "100",
+    assert build_command("ssh", None) == [
+        "journalctl", "-u", "ssh", "-o", "json", "--no-pager",
     ]
-    assert build_command("ssh", "s=abc", 100)[-2:] == ["--after-cursor", "s=abc"]
+    assert build_command("ssh", "s=abc")[-2:] == ["--after-cursor", "s=abc"]
 
 
 def test_journal_json_is_parsed_and_the_cursor_is_kept():

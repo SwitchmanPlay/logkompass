@@ -304,12 +304,16 @@ class Store:
         return row["value"] if row else default
 
     def set_state(self, key: str, value: str) -> None:
-        self.conn.execute(
-            "INSERT INTO state (key, value) VALUES (?, ?)"
-            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (key, str(value)),
-        )
-        self.conn.commit()
+        self.set_states({key: value})
+
+    def set_states(self, values: dict[str, str]) -> None:
+        """All or nothing: an offset is only meaningful together with its inode."""
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO state (key, value) VALUES (?, ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [(key, str(value)) for key, value in values.items()],
+            )
 
     def prune(self, days: int) -> dict:
         from datetime import timedelta

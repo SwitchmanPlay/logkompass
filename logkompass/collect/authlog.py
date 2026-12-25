@@ -1,12 +1,7 @@
-"""File based fallback collector with byte offset and inode tracking.
-
-Rotation detection: if the inode changed or the file shrank, the offset resets to 0.
-Without that, a rotated log is silently never read again.
-"""
+"""File based fallback collector. Offsets and rotation are handled in tail.py."""
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,6 +9,7 @@ from datetime import datetime
 from ..models import Event
 from ..parse import parse_line
 from ..util import UTC, iso, now_utc, parse_iso
+from .tail import TailResult, read_new_lines
 
 SYSLOG_RE = re.compile(
     r"^(?P<ts>[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(?P<host>\S+)\s+"
@@ -32,6 +28,7 @@ class AuthlogBatch:
     offset: int = 0
     inode: int | None = None
     rotated: bool = False
+    lost_tail: bool = False
     skipped: int = 0
 
 
@@ -84,18 +81,12 @@ def read_authlog(
     now: datetime | None = None,
 ) -> AuthlogBatch:
     if reader is not None:
-        lines, new_offset, new_inode, rotated = reader(path, offset, inode)
+        tail = TailResult(*reader(path, offset, inode))
     else:
-        stat = os.stat(path)
-        rotated = (inode is not None and stat.st_ino != inode) or stat.st_size < offset
-        start = 0 if rotated else offset
-        with open(path, errors="replace") as handle:
-            handle.seek(start)
-            lines = handle.readlines()[:max_lines]
-            new_offset = handle.tell()
-        new_inode = stat.st_ino
-    batch = events_from_lines(lines, host=host, now=now)
-    batch.offset = new_offset
-    batch.inode = new_inode
-    batch.rotated = rotated
+        tail = read_new_lines(path, offset, inode, max_lines)
+    batch = events_from_lines(tail.lines, host=host, now=now)
+    batch.offset = tail.offset
+    batch.inode = tail.inode
+    batch.rotated = tail.rotated
+    batch.lost_tail = tail.lost_tail
     return batch
