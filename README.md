@@ -15,7 +15,7 @@ it all on a self-refreshing dashboard.
 **📄 [Case study](docs/case-study.md)** ·
 **🔧 [Architecture & findings](docs/honeypot.md)**
 
-[![LogKompass honeypot dashboard — loudest attacker IPs by country](docs/findings/chart_ips.png)](https://switchmanplay.github.io/logkompass/)
+[![LogKompass honeypot dashboard — loudest attacker IPs by country](https://switchmanplay.github.io/logkompass/findings/chart_ips.png)](https://switchmanplay.github.io/logkompass/)
 
 <sub>Live attacker traffic — click the chart for the full dashboard.</sub>
 

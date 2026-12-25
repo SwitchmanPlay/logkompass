@@ -29,7 +29,7 @@ ACCENT = "#3fb0d8"
 ACCENT2 = "#e5698f"
 WARN = "#e3b341"
 GRID = "#2a3038"
-MAX_LABEL = 70
+MAX_LABEL = 48
 
 plt.rcParams.update(
     {

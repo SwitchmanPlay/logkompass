@@ -68,22 +68,22 @@ The charts below are generated from live data by [`tools/make_charts.py`](../too
 
 **1,858 events from 12 distinct IPs** in the first hours.
 
-![What attackers did](findings/chart_kinds.png)
+![What attackers did](https://switchmanplay.github.io/logkompass/findings/chart_kinds.png)
 
 Note the shape: attackers don't just knock — **507 commands** were run inside the
 fake shell, and Cowrie "accepted" hundreds of logins to watch what happens next.
 
-![Loudest attacker IPs](findings/chart_ips.png)
+![Loudest attacker IPs](https://switchmanplay.github.io/logkompass/findings/chart_ips.png)
 
 A single host dominated the volume, hammering the sensor with automated activity.
 
-![Most-tried credentials](findings/chart_creds.png)
+![Most-tried credentials](https://switchmanplay.github.io/logkompass/findings/chart_creds.png)
 
 Textbook credential stuffing: `root/123456`, `root/1234`, `root/admin`… The
 standout, `root/LeitboGi0ro`, is a well-known default baked into IoT/Linux botnet
 malware — a nice fingerprint of automated, not human, attackers.
 
-![Most-run commands](findings/chart_commands.png)
+![Most-run commands](https://switchmanplay.github.io/logkompass/findings/chart_commands.png)
 
 The commands reveal intent: reconnaissance and attempts to pull down and run the
 next stage of a botnet payload.
