@@ -17,16 +17,18 @@ model = "qwen3-27b"
 extra_body = { chat_template_kwargs = { enable_thinking = false } }
 
 [[llm.providers]]           # 2nd: free hosted, only used when the first is unreachable
-name = "openrouter-free"
+name = "openrouter-gemma31"
 base_url = "https://openrouter.ai/api/v1"
-model = "meta-llama/llama-3.3-70b-instruct:free"
+model = "google/gemma-4-31b-it:free"
 api_key = "env:OPENROUTER_API_KEY"
+max_tokens = 1500
 ```
 
 A provider whose API key env var is missing is marked unavailable and skipped with a
 reason, so the same config file works on a machine that has no key. Which provider
-answered is stored per digest in `digests.path` (`local_llm`, `cloud_llm`,
-`template_fallback`), so the fallback is a data point instead of a surprise.
+answered is stored per digest (`digests.path`, `provider`, `model`). `digests.status` says
+how it went: `ai`, `rejected` (a model answered, but not usably), `unreachable` (none gave
+any text), `not_configured` or `disabled`. `digests.errors` keeps the reason per model.
 
 ## Three deployment shapes
 
@@ -80,41 +82,50 @@ breaks the five-line contract. Two defences, both already in place:
 ## Prompt and guards
 
 The system prompt asks for exactly five lines, plain text, max 30 words each, and forbids
-numbers that are not in the JSON. `temperature = 0.0`. Then the output is checked:
+numbers that are not in the JSON. `temperature = 0.0`. Then the output is checked
+(`logkompass/grounding.py`):
 
-1. Five usable lines after stripping markdown bullets.
-2. Every IPv4 in the answer appears in the aggregate. Otherwise the answer is thrown away.
-3. On any failure the template writes the digest and the message carries a label.
+1. Five usable lines after stripping markdown bullets, no leaked reasoning.
+2. Every IP, date, number and percentage has to match the aggregate, the event total has
+   to be mentioned, and the severity claim has to be true. Rounded numbers and number
+   words ("4k", "dozens") are thrown away too.
+3. On any failure the next provider gets its turn, and after the last one the template
+   writes the digest. The message says how many models failed and how many answers were
+   rejected.
 
-A 27B model at IQ4_XS occasionally rounds a number or merges two lines. The guards are why
-that degrades into a boring digest instead of a wrong one. Guard trips and provider errors
-are surfaced in the `digest` command output, so a quiet regression is visible.
+The guards are why a rounding model degrades into a boring digest instead of a wrong one.
+From the second template digest in a row the message carries a warning with the reasons,
+and `logkompass probe` fails.
 
+**Reasoning models on OpenRouter.** Thinking counts against `max_tokens`. If it uses them
+up, the reply is an HTTP 200 with empty text and `finish_reason: length`. Switch it off
+with `extra_body = { reasoning = { enabled = false } }`. A few models make reasoning
+mandatory and answer that with HTTP 400; give those a higher `max_tokens` instead.
 
 ## Free hosted model IDs drift
 
 OpenRouter renames and retires `:free` models regularly, so a hard-coded id will
-eventually 404. Two habits keep this from breaking the 07:05 digest:
+eventually 404. The honeypot once ran on the template for 66 days, and one of its models
+had disappeared by the end. What helps:
 
 - Keep the local provider first in the chain. A retired hosted id then costs you nothing.
-- List more than one hosted fallback; providers are tried in order until one answers.
+- List more than one hosted fallback, as in `config.example.toml`. The last one there,
+  `openrouter/free`, is a router that picks any free model.
+- See what is gone, without a key:
 
-```toml
-[[llm.providers]]
-name = "openrouter-free"
-base_url = "https://openrouter.ai/api/v1"
-model = "meta-llama/llama-3.3-70b-instruct:free"
-api_key = "env:OPENROUTER_API_KEY"
-
-[[llm.providers]]
-name = "openrouter-free-2"
-base_url = "https://openrouter.ai/api/v1"
-model = "nvidia/nemotron-3-ultra-550b-a55b:free"   # verified working, ~4 s latency
-api_key = "env:OPENROUTER_API_KEY"
+```bash
+python tools/model_check.py --list --config config.toml
 ```
 
-Check the current list at https://openrouter.ai/models?q=free before pinning an id, and
-run `logkompass probe` after changing one: it reports which provider answered.
+- Find out which models pass right now. This sends each free model the real prompt, so it
+  needs the API key, and prints config blocks for the ones that pass:
+
+```bash
+OPENROUTER_API_KEY=... python tools/model_check.py --limit 25
+```
+
+`logkompass probe` also names configured models that no longer exist, and reports which
+provider answered.
 
 **What leaves the host when a hosted model is used:** the aggregate only, i.e. counts,
 top talker IPs, countries, ASNs and the top usernames. No raw log lines. That is still

@@ -7,8 +7,9 @@ fake shell, and turns what they do into a daily plain-English briefing.
 
 > **TL;DR** — a disposable VM answers port 22 with [Cowrie](https://github.com/cowrie/cowrie)
 > (a fake SSH server). LogKompass ingests Cowrie's events — including the
-> **passwords tried and the commands run** — enriches and stores them, and a free
-> LLM writes a short daily summary to Telegram. Real admin access stays on a
+> **passwords tried and the commands run** — enriches and stores them, and sends a
+> short daily summary to Telegram, written by a free LLM or, when none gives a usable
+> answer, by a fixed template. Real admin access stays on a
 > separate high port, on a separate network, so the trap can never endanger anything.
 
 ## Why a honeypot?
@@ -30,7 +31,7 @@ flowchart LR
       C -->|cowrie.json| L["LogKompass<br/>collect every 15 min"]
       L --> DB[("SQLite")]
       DB --> D["Daily aggregate + LLM digest"]
-      SSHD["Real sshd :62222<br/>admin only"]
+      SSHD["Real sshd, high port<br/>admin only"]
     end
     ADMIN["You"] -.->|admin SSH| SSHD
     D -->|briefing| TG["Telegram"]
@@ -38,13 +39,16 @@ flowchart LR
 
 - **Port 22 → Cowrie.** An `iptables` redirect sends public `:22` to Cowrie on
   `:2222`. Attackers get a convincing emulated shell and never touch a real OS.
-- **Admin SSH → `:62222`.** The real `sshd` was moved off 22 and is the only way in
-  for the operator. Verified distinct: `:22` presents Cowrie's banner, `:62222` the
-  real one.
+- **Admin SSH → a separate high port.** The real `sshd` was moved off 22 and is the
+  only way in for the operator. Verified distinct: `:22` presents Cowrie's banner, the
+  admin port the real one.
 - **Isolation.** The sensor lives in its own cloud network, separate from any real
   infrastructure. Even a (rare) Cowrie escape reaches only a disposable free VM.
-- **Automation.** `systemd` timers run collection every 15 minutes and the digest
-  daily; everything survives reboots.
+- **Automation.** `systemd` timers run collection every 15 minutes, the digest and the
+  90-day retention daily; everything survives reboots.
+- **Honest briefings.** Which model wrote a briefing, or why none did, is stored and
+  shown on the dashboard. Between 19 October and 23 December 2026 it was the template
+  every day, see the [case study](case-study.md#what-went-wrong-66-days-without-ai).
 
 ## What LogKompass adds
 
@@ -62,9 +66,9 @@ LogKompass's rules, aggregation and the LLM digest work unchanged.
 
 ## Findings (early snapshot)
 
-The charts below are generated from live data by [`tools/make_charts.py`](../tools/make_charts.py)
-(data exported with [`tools/export_stats.py`](../tools/export_stats.py)). This is an
-**early snapshot — a few hours of traffic** — and grows every day.
+The charts below come from the dashboard and are redrawn every 6 hours by
+[`tools/make_charts.py`](../tools/make_charts.py). The text around them describes the
+**first few hours of traffic**, so the numbers in the charts have moved on.
 
 **1,858 events from 12 distinct IPs** in the first hours.
 
@@ -93,10 +97,13 @@ next stage of a botnet payload.
 ```bash
 # on the sensor
 sudo -u logkompass /opt/logkompass/.venv/bin/python tools/export_stats.py \
-    --db /var/lib/logkompass/logkompass.db > docs/findings/stats.json
-# anywhere with matplotlib
-python tools/make_charts.py
+    --db /var/lib/logkompass/logkompass.db > raw.json
+# anywhere with matplotlib: page, data and charts
+python tools/build_site.py --input raw.json --out _site
 ```
+
+`docs/findings/stats.json` in the repository is only a seed. It remembers the last real
+AI briefing for exports that do not carry it; the live data is never committed.
 
 ## Safety notes
 
@@ -109,5 +116,5 @@ python tools/make_charts.py
 
 ## Roadmap
 
-- **Phase 3:** a live public dashboard (attack map, top ASNs, credential wordcloud,
-  the daily LLM story) built on this same data.
+- More views for the [dashboard](https://switchmanplay.github.io/logkompass/): attack
+  map, top ASNs, credential wordcloud.

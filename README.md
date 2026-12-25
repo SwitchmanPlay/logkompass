@@ -2,14 +2,15 @@
 
 SSH authentication log triage for a single small server. Deterministic rules find the
 signal, an LLM writes five lines of English, systemd runs it every 15 minutes,
-SQLite keeps 90 days of history. No agent, no cloud log pipeline, no dashboard.
+SQLite keeps 90 days of history. No agent, no cloud log pipeline.
 
 ## 🍯 Live SSH honeypot
 
 LogKompass also runs as the front end of a real **SSH honeypot**: a public port 22
 answered by [Cowrie](https://github.com/cowrie/cowrie), capturing the passwords and
-commands attackers use. It geolocates them, writes a daily LLM briefing, and shows
-it all on a self-refreshing dashboard.
+commands attackers use. It geolocates them, writes a daily briefing, and shows it all on
+a dashboard that is rebuilt every 6 hours and says whether a model or the template wrote
+the latest briefing.
 
 **▶ [Live dashboard](https://switchmanplay.github.io/logkompass/)** ·
 **📄 [Case study](docs/case-study.md)** ·
@@ -21,7 +22,7 @@ it all on a self-refreshing dashboard.
 
 The model is pluggable and tried in order: a local Qwen3 27B over the LAN or Tailscale
 first, a free hosted model second, a deterministic template third. Whichever one wrote
-the message is recorded in `digests.path` and printed with the digest, so "local" is a
+the message is recorded in the `digests` table and printed with the digest, so "local" is a
 verifiable claim rather than a README promise.
 
 ```
@@ -30,8 +31,8 @@ journald -> parse -> SQLite -> rules -> 24h aggregate (JSON) -> LLM -> 5 lines -
 
 Built around one rule: **the model never decides anything.** Detection is pure Python
 with unit tests. The model only turns an already-computed summary into prose, and if it
-is unreachable or invents an IP, a deterministic template writes the digest instead and
-says so.
+is unreachable or states something the data does not support, a deterministic template
+writes the digest instead and says why.
 
 ## Why this exists
 
@@ -42,8 +43,10 @@ anything changed.
 
 ## What it does
 
-- Reads sshd events from journald with a saved cursor, or from `auth.log` with byte
-  offset and inode tracking. Re-running it inserts nothing new.
+- Reads sshd events from journald with a saved cursor, or from `auth.log` or Cowrie's
+  JSON log with byte offset and inode tracking. Re-running it inserts nothing new, and a
+  backlog, a half-written line or a log rotation loses nothing as long as the rotated
+  file is still there uncompressed. If it is not, `collect` reports `lost_tail`.
 - Parses 9 event kinds across Debian/Ubuntu and RHEL/Oracle Linux wording. Genuinely
   unmatched lines are kept in an `other` bucket and counted, so the parse rate is a
   visible metric instead of a silent gap.
@@ -58,7 +61,8 @@ anything changed.
   filtered the same way.
 - Enriches IPs with country and ASN from local MaxMind GeoLite2 files. Offline, no API.
 - Runs 7 rules, severity `info` to `high`, each with tests for the firing and the
-  near-miss case.
+  near-miss case. Findings belong to a UTC day and are recomputed from all of its events,
+  so running the rules more often never adds copies.
 - Aggregates a day into a small JSON object and asks the model for exactly five lines.
 - Sends to Telegram, silent during quiet hours.
 
@@ -70,14 +74,14 @@ anything changed.
 | `R02_user_spray` | medium | one IP tried >= 8 distinct usernames |
 | `R03_high_value_user` | low | attempts against `root`, `admin`, `oracle`, `postgres`, `jenkins`, `git` |
 | `R04_success_after_failures` | high | a login succeeded from an IP that failed >= 3 times in the previous hour |
-| `R05_new_country_success` | high | first successful login ever from that country |
-| `R06_new_key_fingerprint` | high | successful publickey login with a fingerprint never seen before |
+| `R05_new_country_success` | high | first successful login from that country within the retention window |
+| `R06_new_key_fingerprint` | high | successful publickey login with a fingerprint not seen within the retention window |
 | `R07_protocol_noise` | info | >= 5 key exchange failures or malformed banners from one IP |
 
 R01 to R03 and R07 describe the background noise. R04 to R06 are the ones worth a
 notification: on a correctly configured host they should only ever fire for the owner.
-History for R05 and R06 is always queried with `ts < window_from`, so today's own
-events cannot normalise today's detection and re-running the rules is stable.
+History for R05 and R06 only looks at earlier days, so today's own events cannot
+normalise today's detection and re-running the rules is stable.
 
 ## Example digest
 
@@ -93,7 +97,9 @@ No action needed. Password auth stays open by design on this host.
 model: qwen3-27b via local-qwen3, 6.4 s
 ```
 
-IPs are masked in this README and in anything published. `--mask` does that for you.
+The IPs in this README are masked or from documentation ranges. `--mask` masks the
+output of `digest`, `aggregate` and `stats`. The honeypot dashboard is the exception: it
+shows full attacker addresses on purpose, see [Privacy](#privacy-and-retention).
 
 ## Install
 
@@ -112,16 +118,21 @@ extra. That is deliberate, the target is a 1 GB free-tier VM.
 
 ```bash
 logkompass collect                     # pull new lines from journald
-logkompass rules --since 24h           # evaluate and store findings
+logkompass rules --since 24h           # recompute the findings of every day this touches
 logkompass aggregate --day today       # the JSON the model gets to see
 logkompass digest --day today --notify telegram
-logkompass probe                       # health check: logs, db, geoip, model, notify
+logkompass probe                       # health check: logs, db, digests, geoip, notify, models
 logkompass stats --mask                # totals, parse rate, top talkers
-logkompass prune --days 90             # retention
+logkompass prune                       # delete what is older than retention_days
+```
+
+```bash
+python tools/model_check.py --list --config config.toml   # free models, and yours that are gone
+python tools/clean_findings.py --config config.toml       # once after upgrading, dry run first
 ```
 
 Deployment is `sudo bash scripts/deploy.sh`: service user, venv, systemd timer every 15
-minutes, digest timer at 07:05. Server setup for a fresh Ubuntu host is
+minutes, digest timer at 07:05, prune timer at 08:30. Server setup for a fresh Ubuntu host is
 `scripts/bootstrap_canary.sh`. Both are idempotent.
 
 - [docs/oracle-cloud.md](docs/oracle-cloud.md) for the Oracle Cloud Always Free walkthrough,
@@ -144,17 +155,25 @@ extra_body = { chat_template_kwargs = { enable_thinking = false } }
 [[llm.providers]]
 name = "openrouter-free"
 base_url = "https://openrouter.ai/api/v1"
-model = "meta-llama/llama-3.3-70b-instruct:free"
+model = "google/gemma-4-31b-it:free"
 api_key = "env:OPENROUTER_API_KEY"
 ```
 
 Three guards around the model output:
 
 1. **Shape.** Exactly five usable lines, markdown bullets stripped, absurd lengths rejected.
-2. **Grounding.** Every IPv4 in the answer must appear in the aggregate. A model that
-   invents an attacker is worse than no model, so the answer is discarded.
+2. **Grounding.** Every IP, date, number and percentage in the answer must match the
+   aggregate, the event total has to be there, and "no high-severity findings" is only
+   accepted when that is true. A model that invents an attacker is worse than no model,
+   so the answer is discarded. This checks that a number exists in the data, not that the
+   sentence around it uses it correctly.
 3. **Fallback.** On failure a deterministic template writes the same five lines from the
-   same JSON, the message is labelled, and `digests.path` records `template_fallback`.
+   same JSON. The message says how many models failed to answer and how many answers were
+   rejected, and the `digests` table keeps each attempt with its reason. From the second
+   template day in a row the message carries a warning and `probe` fails.
+
+Attackers choose the usernames that end up in the prompt. Anything that is not a short,
+plain name is replaced by a placeholder first, and the prompt declares all strings data.
 
 Only the aggregate is ever sent to a model: counts, top talkers, countries, findings.
 No raw log lines, no usernames beyond the top few, and `mask_ips = true` truncates IPs
@@ -162,9 +181,14 @@ before they leave the host. With the local provider nothing leaves the network a
 
 ## Privacy and retention
 
-IP addresses are personal data under GDPR. Therefore: 90 day retention enforced by
-`prune`, last octet dropped in anything published, secrets only as `env:NAME`
-references, and the database is in `.gitignore`.
+IP addresses are personal data under GDPR. Therefore: a daily timer runs `prune`, which
+deletes events and findings older than 90 full days (`retention_days`) and masks the IPv4
+addresses in older digest texts. Secrets exist only as `env:NAME` references, and the
+database is in `.gitignore`.
+
+The public honeypot dashboard shows full source addresses of the loudest attackers. They
+come only from a machine that exists to be attacked, and naming them is the point of that
+page. Nothing from a regular server is published.
 
 ## Tests
 
@@ -175,8 +199,8 @@ references, and the database is in `.gitignore`.
 Covers the parser against two real-world fixtures, Debian/Ubuntu and Oracle Linux 9
 with OpenSSH 9.8 (>95 percent parse rate on both, last octet masked), every rule firing
 and not firing, idempotent inserts, history scoping, config validation including typo
-rejection, the provider fallback chain, the hallucination guard, a golden digest, and
-the CLI end to end. No network, no real log files, no real model: transports, log
+rejection, the provider fallback chain, the fact check on model output, log rotation,
+the dashboard build, a golden digest, and the CLI end to end. No network, no real log files, no real model: transports, log
 readers and GeoIP readers are injected.
 
 ## Limits

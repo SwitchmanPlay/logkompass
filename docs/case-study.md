@@ -29,7 +29,7 @@ attackers ──▶│  Sensor VM (Oracle Always Free, isolated network)   │
              │  Cowrie honeypot  ──cowrie.json──▶  LogKompass       │
              │  (fake shell)                      collect (15 min)  │
              │                                        │             │
-             │  real admin SSH :62222                 ▼             │
+             │  real admin SSH, high port             ▼             │
              │  (attackers never see it)          SQLite ──▶ daily  │
              │                                    aggregate + GeoIP │
              │                                        │             │
@@ -46,11 +46,12 @@ attackers ──▶│  Sensor VM (Oracle Always Free, isolated network)   │
 - **LogKompass** ingests Cowrie's events every 15 minutes, capturing the usernames,
   **passwords**, and **commands** attackers use, and enriches each source IP with
   country and network (GeoIP).
-- A **resilient multi-model LLM chain** turns the day's aggregate into five plain
-  lines. Detection is pure Python with tests; the model only writes prose, and its
-  output is validated — a model that leaks its reasoning or invents an IP is skipped
-  to the next one, and a deterministic template is the final safety net.
-- A **GitHub Actions** job refreshes the public dashboard every 6 hours, reaching the
+- A **chain of free LLMs** turns the day's aggregate into five plain lines. Detection
+  is pure Python with tests; the model only writes prose, and its output is checked:
+  a model that leaks its reasoning or states an IP, date, count or severity the data
+  does not support is skipped to the next one, and a deterministic template is the
+  final safety net.
+- A **GitHub Actions** job rebuilds the public dashboard every 6 hours, reaching the
   sensor through a **dedicated key locked to a single read-only command** — the
   honeypot holds no credentials of its own.
 
@@ -87,15 +88,32 @@ The premise held immediately: the first real attacker arrived within minutes.
   moved admin SSH off 22 with an `iptables` redirect, and hardened the host.
 - **Test-driven ingestion:** the new Cowrie collector and its data-model changes were
   written test-first, with an additive database migration.
-- **Robust LLM use:** treated the model as untrusted — validated, grounded output
-  with a multi-model fallback chain and a deterministic template, after observing a
-  real reasoning-leak failure in production and fixing it.
+- **Untrusted LLM output:** validated against the data, with a multi-model fallback
+  chain and a deterministic template, after a real reasoning leak in production.
 - **Threat intel:** GeoIP enrichment (country + ASN) turns raw IPs into "who and
   where."
 - **Security-conscious automation:** the CI refresh uses a throwaway key restricted
   to one forced command, so a public-facing honeypot never holds push credentials.
-- **Shipped and self-maintaining:** live dashboard on GitHub Pages, data refreshed on
-  a schedule, daily briefing to Telegram — zero ongoing effort.
+- **Shipped:** dashboard on GitHub Pages, data refreshed on a schedule, daily briefing
+  to Telegram.
+
+## What went wrong: 66 days without AI
+
+From 19 October to 23 December 2026 the template wrote every single briefing. The first
+cause was found and fixed on 31 October: duplicate findings had made the prompt too large
+for every model. The briefings stayed on the template after that, this time unnoticed,
+because the pipeline hid it well:
+
+- The message blamed "failed validation" even when no model had answered at all.
+- The real errors were only printed, not stored with the digest. One configured model
+  was retired by its provider along the way, but that alone does not explain the gap.
+- The dashboard removed the fallback notice and kept the heading "Latest AI briefing"
+  with a hard-coded model name.
+
+The fallback did its job, the reporting around it did not. Now every attempt is stored
+with its outcome, the owner is warned from the second template day in a row, the health
+check fails, and the dashboard names who wrote the briefing and when a model last did.
+A silent fallback is an outage without an alarm.
 
 ## Stack
 
