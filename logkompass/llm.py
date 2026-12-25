@@ -9,6 +9,7 @@ Stdlib only on purpose: one less dependency to install on a 1 GB free tier box.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import time
@@ -19,10 +20,36 @@ from dataclasses import dataclass, field
 from .config import Provider
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+MAX_ERROR_BODY = 2048
+MAX_DETAIL = 300
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """What one provider did. Outcomes: ok, http_error, unreachable, empty, rejected,
+    unavailable (never called, its API key is missing)."""
+
+    provider: str
+    model: str
+    outcome: str
+    detail: str = ""
+
+    def __str__(self) -> str:
+        return f"{self.provider} ({self.model}) {self.outcome}: {self.detail}".rstrip(": ")
 
 
 class LlmError(RuntimeError):
-    pass
+    def __init__(self, message: str, attempts: list[Attempt] | None = None) -> None:
+        super().__init__(message)
+        self.attempts = attempts or []
+
+
+class EmptyReply(LlmError):
+    """The server answered, but without any usable text."""
+
+
+class ErrorReply(LlmError):
+    """The server answered with an error object, sometimes inside an HTTP 200."""
 
 
 @dataclass
@@ -31,7 +58,7 @@ class LlmResult:
     provider: str
     model: str
     latency_ms: int
-    attempts: list[str] = field(default_factory=list)
+    attempts: list[Attempt] = field(default_factory=list)
 
 
 def strip_thinking(text: str) -> str:
@@ -49,26 +76,74 @@ def default_transport(url: str, payload: dict, headers: dict, timeout: float) ->
         return json.loads(response.read().decode("utf-8", "replace"))
 
 
+def _error_message(payload) -> str | None:
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if isinstance(error, dict):
+        parts = [error.get("code"), error.get("message")]
+        # OpenRouter hides the upstream reason here behind "Provider returned error".
+        if isinstance(error.get("metadata"), dict):
+            parts.append(error["metadata"].get("raw"))
+        return " ".join(str(part) for part in parts if part) or None
+    return str(error) if error else None
+
+
+def describe_http_error(error: urllib.error.HTTPError) -> str:
+    """Status plus the provider's own explanation, which is what makes a 400 fixable."""
+    try:
+        body = error.read(MAX_ERROR_BODY).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - the body is a bonus, the status is enough
+        body = ""
+    with contextlib.suppress(ValueError):
+        body = _error_message(json.loads(body)) or body
+    return f"HTTP {error.code} {error.reason}: {body}".rstrip(": ")
+
+
+def classify(error: Exception) -> tuple[str, str]:
+    """Map an exception from one provider call to (outcome, detail)."""
+    if isinstance(error, urllib.error.HTTPError):
+        return "http_error", describe_http_error(error)
+    if isinstance(error, ErrorReply):
+        return "http_error", str(error)
+    if isinstance(error, EmptyReply):
+        return "empty", str(error)
+    if isinstance(error, json.JSONDecodeError):
+        return "empty", "the reply was not JSON"
+    return "unreachable", f"{type(error).__name__}: {error}"
+
+
+def clean_detail(detail: str, secret: str | None) -> str:
+    """One short line without the API key. Redact first: a cut could leave half a key."""
+    if secret:
+        detail = detail.replace(secret, "[redacted]")
+    return " ".join(detail.split())[:MAX_DETAIL]
+
+
 def extract_text(response: dict) -> str:
     choices = response.get("choices") or []
     if not choices:
-        raise LlmError("response contained no choices")
+        message = _error_message(response)
+        if message:
+            raise ErrorReply(f"error in the reply: {message}")
+        raise EmptyReply("response contained no choices")
     message = choices[0].get("message") or {}
     content = message.get("content")
     if isinstance(content, list):  # some servers return content parts
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
     text = strip_thinking(content or "")
     if not text:
-        raise LlmError("response contained no text")
+        # "length" here usually means a reasoning model spent max_tokens on thinking.
+        reason = choices[0].get("finish_reason") or "unknown"
+        raise EmptyReply(f"response contained no text, finish_reason {reason}")
     return text
 
 
 class LlmClient:
     def __init__(self, providers: list[Provider], transport=None, retries: int = 1) -> None:
         self.providers = [p for p in providers if p.available]
+        self.unavailable = [p for p in providers if not p.available]
         self.transport = transport or default_transport
         self.retries = max(0, retries)
-        self.attempts: list[str] = []
+        self.attempts: list[Attempt] = []
 
     def _payload(self, provider: Provider, system: str, user: str) -> dict:
         payload = {
@@ -91,20 +166,23 @@ class LlmClient:
         headers.update(provider.headers or {})
         return headers
 
+    def _note(self, provider: Provider, outcome: str, detail: str = "") -> None:
+        self.attempts.append(
+            Attempt(provider.name, provider.model, outcome, clean_detail(detail, provider.api_key))
+        )
+
     def complete(self, system: str, user: str, accept=None) -> LlmResult:
         """Return the first provider whose output is usable.
 
-        ``accept`` is an optional ``str -> bool`` guard. When given, a provider
-        that answers but whose text fails the guard (e.g. a reasoning leak or an
-        ungrounded briefing) is treated like a failure, so the chain moves on to
-        the next model instead of returning garbage.
+        ``accept`` is an optional ``str -> (ok, reason)`` guard. When given, a
+        provider that answers but whose text fails the guard (e.g. a reasoning leak
+        or an ungrounded briefing) is treated like a failure, so the chain moves on
+        to the next model instead of returning garbage.
         """
         self.attempts = []
-        if not self.providers:
-            raise LlmError("no usable LLM provider configured")
         for provider in self.providers:
             url = provider.base_url.rstrip("/") + "/chat/completions"
-            for attempt in range(self.retries + 1):
+            for _ in range(self.retries + 1):
                 started = time.monotonic()
                 try:
                     response = self.transport(
@@ -115,17 +193,15 @@ class LlmClient:
                     )
                     text = extract_text(response)
                 except Exception as error:  # noqa: BLE001 - any failure means: next provider
-                    self.attempts.append(
-                        f"{provider.name} attempt {attempt + 1}: {type(error).__name__}: {error}"
-                    )
+                    self._note(provider, *classify(error))
                     continue
-                if accept is not None and not accept(text):
-                    self.attempts.append(
-                        f"{provider.name} attempt {attempt + 1}: rejected (unusable output)"
-                    )
-                    continue
+                if accept is not None:
+                    ok, reason = accept(text)
+                    if not ok:
+                        self._note(provider, "rejected", reason)
+                        continue
                 latency = int((time.monotonic() - started) * 1000)
-                self.attempts.append(f"{provider.name} attempt {attempt + 1}: ok")
+                self._note(provider, "ok")
                 return LlmResult(
                     text=text,
                     provider=provider.name,
@@ -133,4 +209,8 @@ class LlmClient:
                     latency_ms=latency,
                     attempts=list(self.attempts),
                 )
-        raise LlmError("all providers failed: " + " | ".join(self.attempts))
+        for provider in self.unavailable:
+            self._note(provider, "unavailable", provider.unavailable_reason or "")
+        what = "all providers failed" if self.providers else "no usable LLM provider configured"
+        details = " | ".join(str(attempt) for attempt in self.attempts)
+        raise LlmError(f"{what}: {details}".rstrip(": "), list(self.attempts))

@@ -5,7 +5,7 @@ Three guards, in order:
   2. grounding: every IPv4 and every count in the output must appear in the input JSON.
      A model that invents an attacker is worse than no model.
   3. fallback: if the chain fails or a guard trips, a deterministic template writes the
-     digest and the message says so. The `path` column makes that visible in the data.
+     digest and the message says why. The `status` column keeps that in the data.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from .llm import LlmClient, LlmError
+from .llm import Attempt, LlmClient, LlmError
 from .util import IPV4_RE, iso, mask_text, now_utc
 
 SYSTEM_PROMPT = """You are a security analyst writing a daily SSH briefing for one server owner.
@@ -53,8 +53,9 @@ _REASONING_MARKERS = re.compile(
 )
 _JSON_ECHO = re.compile(r"^[a-z][\w]*(?:\.[a-z][\w]*)+\s*[:=]", re.IGNORECASE)
 _MD_HEADER = re.compile(r"^\*\*.+\*\*:?\s*$")
-FALLBACK_NOTICE = "[template fallback, model unreachable]"
-GUARD_NOTICE = "[template fallback, model output failed validation]"
+DISABLED_NOTICE = "[template digest, model switched off]"
+# One bad morning is normal with free models. From the second one on, say so.
+STREAK_WARNING_DAYS = 2
 
 
 @dataclass
@@ -67,7 +68,13 @@ class DigestResult:
     model: str = "template"
     latency_ms: int | None = None
     notice: str | None = None
-    errors: list[str] = field(default_factory=list)
+    # ai | rejected | unreachable | not_configured | disabled
+    status: str = "disabled"
+    attempts: list[Attempt] = field(default_factory=list)  # the failed ones
+
+    @property
+    def errors(self) -> list[str]:
+        return [str(attempt) for attempt in self.attempts]
 
     @property
     def used_model(self) -> bool:
@@ -191,6 +198,32 @@ def render_template(aggregate: dict) -> list[str]:
     return [line1, line2, line3, line4, line5]
 
 
+def failure_status(attempts: list[Attempt]) -> str:
+    outcomes = {attempt.outcome for attempt in attempts}
+    if "rejected" in outcomes:
+        return "rejected"
+    return "unreachable" if outcomes - {"unavailable"} else "not_configured"
+
+
+def failure_notice(attempts: list[Attempt]) -> str:
+    """Say what the models did, with counts. No answer is not a failed validation."""
+
+    def count(number: int, noun: str) -> str:
+        return f"{number} {noun}{'' if number == 1 else 's'}"
+
+    silent = {a.provider for a in attempts if a.outcome not in ("rejected", "unavailable")}
+    rejected = sum(1 for a in attempts if a.outcome == "rejected")
+    skipped = sum(1 for a in attempts if a.outcome == "unavailable")
+    parts = []
+    if silent:
+        parts.append(f"{count(len(silent), 'model')} failed to answer")
+    if rejected:
+        parts.append(f"{count(rejected, 'answer')} rejected")
+    if skipped or not parts:
+        parts.append(f"{count(skipped, 'model')} without a usable API key")
+    return f"[template fallback: {', '.join(parts)}]"
+
+
 def make_digest(
     aggregate: dict,
     client: LlmClient | None = None,
@@ -198,52 +231,58 @@ def make_digest(
 ) -> DigestResult:
     day = str(aggregate.get("day", ""))
     host = str(aggregate.get("host", "unknown"))
-    errors: list[str] = []
+    status, notice = "disabled", DISABLED_NOTICE
+    attempts: list[Attempt] = []
 
     if client is not None:
 
-        def _accept(text: str) -> bool:
+        def _accept(text: str) -> tuple[bool, str]:
             lines = five_lines(text)
-            return lines is not None and validate(aggregate, lines)[0]
+            if lines is None:
+                return False, "fewer than five lines"
+            try:
+                return validate(aggregate, lines)
+            except Exception as error:  # noqa: BLE001 - a bug here must not cost the digest
+                return False, f"the check itself failed: {type(error).__name__}: {error}"
 
         try:
             result = client.complete(
                 SYSTEM_PROMPT, build_user_prompt(aggregate), accept=_accept
             )
-            lines = five_lines(result.text)
-            if lines is not None:  # guaranteed by _accept, checked for safety
-                is_local = any(
-                    name in result.provider for name in local_provider_names
-                )
-                return DigestResult(
-                    day=day,
-                    host=host,
-                    lines=lines,
-                    path="local_llm" if is_local else "cloud_llm",
-                    provider=result.provider,
-                    model=result.model,
-                    latency_ms=result.latency_ms,
-                    errors=errors,
-                )
+            is_local = any(name in result.provider for name in local_provider_names)
+            return DigestResult(
+                day=day,
+                host=host,
+                lines=five_lines(result.text) or [],  # never empty, _accept checked it
+                path="local_llm" if is_local else "cloud_llm",
+                provider=result.provider,
+                model=result.model,
+                latency_ms=result.latency_ms,
+                status="ai",
+                attempts=[a for a in result.attempts if a.outcome != "ok"],
+            )
         except LlmError as error:
-            errors.append(str(error))
-        except Exception as error:  # noqa: BLE001
-            errors.append(f"{type(error).__name__}: {error}")
+            attempts = error.attempts
+        status, notice = failure_status(attempts), failure_notice(attempts)
 
-    notice = GUARD_NOTICE if errors and client is not None else FALLBACK_NOTICE
-    if client is None:
-        notice = "[template digest, no model configured]"
     return DigestResult(
         day=day,
         host=host,
         lines=render_template(aggregate),
         path="template_fallback",
-        provider=None,
-        model="template",
-        latency_ms=None,
         notice=notice,
-        errors=errors,
+        status=status,
+        attempts=attempts,
     )
+
+
+def streak_warning(streak: int, last_ai_day: str | None, attempts: list[Attempt]) -> str | None:
+    """One line for the owner once the template has written several digests in a row."""
+    if streak < STREAK_WARNING_DAYS:
+        return None
+    last = f"last one for {last_ai_day}" if last_ai_day else "none on record"
+    reasons = "; ".join(f"{a.provider} {a.outcome}, {a.detail[:80]}" for a in attempts)
+    return f"WARNING: no AI briefing for {streak} days in a row, {last}. {reasons}".rstrip()
 
 
 def format_message(result: DigestResult, mask: bool = False) -> str:

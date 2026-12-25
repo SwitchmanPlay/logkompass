@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
+from .digest import STREAK_WARNING_DAYS
 from .llm import LlmClient, LlmError
 from .store import Store
 
@@ -64,6 +65,20 @@ def check_database(cfg: Config) -> Check:
     )
 
 
+def check_digest(cfg: Config) -> Check:
+    """Fails when the template has been standing in for the models for days."""
+    try:
+        with Store.open(cfg.paths.db) as store:
+            streak, last_ai_day = store.fallback_streak()
+            last = store.last_digest()
+    except Exception as error:  # noqa: BLE001
+        return Check("digest", False, f"{type(error).__name__}: {error}")
+    if last is None:
+        return Check("digest", True, "none recorded yet")
+    detail = f"{streak} template digests in a row, last AI digest {last_ai_day or 'never'}"
+    return Check("digest", streak < STREAK_WARNING_DAYS, detail)
+
+
 def check_geoip(cfg: Config) -> Check:
     missing = [
         path
@@ -92,7 +107,7 @@ def check_model(cfg: Config, client: LlmClient | None = None) -> Check:
             "Reply with the single word ok.", "Say ok."
         )
     except LlmError as error:
-        return Check("model", False, str(error)[:300])
+        return Check("model", False, str(error))
     detail = f"{result.provider} answered in {result.latency_ms} ms with model {result.model}"
     if skipped:
         detail += f"; skipped: {skipped}"
@@ -106,7 +121,13 @@ def check_notify(cfg: Config) -> Check:
 
 
 def run_probe(cfg: Config, client: LlmClient | None = None, skip_model: bool = False) -> list[Check]:
-    checks = [check_log_source(cfg), check_database(cfg), check_geoip(cfg), check_notify(cfg)]
+    checks = [
+        check_log_source(cfg),
+        check_database(cfg),
+        check_digest(cfg),
+        check_geoip(cfg),
+        check_notify(cfg),
+    ]
     if not skip_model:
         checks.append(check_model(cfg, client))
     return checks

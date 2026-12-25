@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from . import __version__
 from .aggregate import build_aggregate
 from .collect import collect_once
 from .config import Config, ConfigError
-from .digest import format_message, make_digest
+from .digest import DigestResult, format_message, make_digest, streak_warning
 from .enrich.geoip import GeoIp
 from .enrich.history import StoreHistory
 from .llm import LlmClient
@@ -20,7 +22,7 @@ from .notify import telegram as telegram_sink
 from .probe import run_probe
 from .rules import evaluate
 from .store import Store
-from .util import in_quiet_hours, iso, now_utc, parse_duration
+from .util import in_quiet_hours, iso, mask_text, now_utc, parse_duration
 
 DEFAULT_CONFIG_PATHS = ("config.toml", "/etc/logkompass/config.toml")
 
@@ -47,11 +49,11 @@ def make_geo(cfg: Config) -> GeoIp:
     return GeoIp.from_paths(cfg.paths.geoip_country, cfg.paths.geoip_asn)
 
 
-def make_client(cfg: Config) -> LlmClient | None:
-    providers = cfg.available_providers()
+def make_client(cfg: Config) -> LlmClient:
     # One attempt per provider: free models rate-limit a quick retry (429), so
     # redundancy comes from the provider chain, not from retrying one model.
-    return LlmClient(providers, retries=0) if providers else None
+    # Providers without a key go in too, so the digest can say they were skipped.
+    return LlmClient(cfg.providers, retries=0)
 
 
 def emit(data: dict) -> None:
@@ -133,6 +135,25 @@ def cmd_aggregate(args) -> int:
     return 0
 
 
+def record_result(store: Store, result: DigestResult, message: str) -> tuple[int, str | None]:
+    """Store the digest, then return (fallback streak, warning for the owner)."""
+    store.record_digest(
+        day=result.day,
+        text=message,
+        model=result.model,
+        path=result.path,
+        latency_ms=result.latency_ms,
+        created_at=iso(now_utc()),
+        status=result.status,
+        provider=result.provider,
+        errors=json.dumps([asdict(attempt) for attempt in result.attempts]),
+    )
+    streak, last_ai_day = store.fallback_streak(result.day)
+    if result.status == "disabled":
+        return streak, None
+    return streak, streak_warning(streak, last_ai_day, result.attempts)
+
+
 def cmd_digest(args) -> int:
     cfg = Config.load(find_config(args.config))
     if args.db:
@@ -152,7 +173,24 @@ def cmd_digest(args) -> int:
         )
     client = None if args.no_model else make_client(cfg)
     result = make_digest(aggregate, client=client)
-    message = format_message(result, mask=args.mask or cfg.notify.mask_ips)
+    mask = args.mask or cfg.notify.mask_ips
+    message = format_message(result, mask=mask)
+
+    # Recorded before sending, because the streak decides whether to add a warning.
+    # A storage problem must not cost the owner today's message, so it only fails later.
+    exit_code, streak, warning = 0, None, None
+    if store is not None and not args.no_store:
+        try:
+            streak, warning = record_result(store, result, message)
+        except sqlite3.Error as error:
+            print(f"digest not stored: {error}", file=sys.stderr)
+            exit_code = 1
+    if store is not None:
+        store.close()
+    if warning:
+        warning = mask_text(warning) if mask else warning
+        print(warning, file=sys.stderr)
+        message = f"{message}\n\n{warning}"
 
     sink_result: dict = {"ok": True, "sink": "none"}
     if args.notify == "telegram":
@@ -166,23 +204,14 @@ def cmd_digest(args) -> int:
     elif args.notify == "stdout":
         sink_result = stdout_sink.send(message)
 
-    if store is not None and not args.no_store:
-        store.record_digest(
-            day=result.day,
-            text=message,
-            model=result.model,
-            path=result.path,
-            latency_ms=result.latency_ms,
-            created_at=iso(now_utc()),
-        )
-    if store is not None:
-        store.close()
-
     if args.notify != "stdout":
         emit(
             {
                 "day": result.day,
                 "path": result.path,
+                "status": result.status,
+                "fallback_streak": streak,
+                "warning": warning,
                 "provider": result.provider,
                 "model": result.model,
                 "latency_ms": result.latency_ms,
@@ -190,7 +219,7 @@ def cmd_digest(args) -> int:
                 "notify": sink_result,
             }
         )
-    return 0
+    return exit_code
 
 
 def cmd_probe(args) -> int:
@@ -213,6 +242,7 @@ def cmd_stats(args) -> int:
             stats["last_digest"] = {
                 "day": last["day"],
                 "path": last["path"],
+                "status": last["status"],
                 "model": last["model"],
                 "latency_ms": last["latency_ms"],
             }

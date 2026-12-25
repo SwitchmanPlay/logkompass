@@ -73,9 +73,19 @@ CREATE TABLE IF NOT EXISTS digests (
   model      TEXT NOT NULL,
   path       TEXT NOT NULL,
   latency_ms INTEGER,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  status     TEXT,
+  provider   TEXT,
+  errors     TEXT
 );
 """
+
+# Columns added after the first release, for databases that already existed.
+# digests.status stays NULL on old rows: the reason for a fallback was not recorded.
+ADDED_COLUMNS = {
+    "events": ("password", "command"),
+    "digests": ("status", "provider", "errors"),
+}
 
 GeoLookup = Callable[[str], tuple[str | None, int | None, str | None]]
 
@@ -117,18 +127,19 @@ class Store:
         target = str(path)
         if target != ":memory:":
             Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(target)
+        # The collector can hold the write lock for a while on a small host.
+        conn = sqlite3.connect(target, timeout=30)
         store = cls(conn)
         store.migrate()
         return store
 
     def migrate(self) -> None:
         self.conn.executescript(SCHEMA)
-        # Additive columns for honeypot data on databases created before they existed.
-        existing = {row["name"] for row in self.conn.execute("PRAGMA table_info(events)")}
-        for column in ("password", "command"):
-            if column not in existing:
-                self.conn.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT")
+        for table, columns in ADDED_COLUMNS.items():
+            existing = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
+            for column in columns:
+                if column not in existing:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         self.conn.commit()
 
     def close(self) -> None:
@@ -225,15 +236,22 @@ class Store:
         return result
 
     def record_digest(
-        self, day: str, text: str, model: str, path: str, latency_ms: int | None, created_at: str
+        self,
+        day: str,
+        text: str,
+        model: str,
+        path: str,
+        latency_ms: int | None,
+        created_at: str,
+        status: str | None = None,
+        provider: str | None = None,
+        errors: str | None = None,
     ) -> None:
         self.conn.execute(
-            "INSERT INTO digests (day, text, model, path, latency_ms, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT(day) DO UPDATE SET text = excluded.text, model = excluded.model,"
-            " path = excluded.path, latency_ms = excluded.latency_ms,"
-            " created_at = excluded.created_at",
-            (day, text, model, path, latency_ms, created_at),
+            "INSERT OR REPLACE INTO digests"
+            " (day, text, model, path, latency_ms, created_at, status, provider, errors)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (day, text, model, path, latency_ms, created_at, status, provider, errors),
         )
         self.conn.commit()
 
@@ -365,6 +383,24 @@ class Store:
         return self.conn.execute(
             "SELECT * FROM digests ORDER BY day DESC LIMIT 1"
         ).fetchone()
+
+    def fallback_streak(self, day: str | None = None) -> tuple[int, str | None]:
+        """(template digests in a row up to `day`, day of the last AI digest before them).
+
+        Runs with --no-model are skipped: nobody asked a model on those days.
+        """
+        streak = 0
+        rows = self.conn.execute(
+            "SELECT day, path, status FROM digests WHERE day <= ? ORDER BY day DESC",
+            (day or "9999",),
+        )
+        for row in rows:
+            if row["status"] == "disabled":
+                continue
+            if row["path"] != "template_fallback":
+                return streak, row["day"]
+            streak += 1
+        return streak, None
 
     def stats(self) -> dict:
         totals = self.conn.execute(

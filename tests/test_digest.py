@@ -56,7 +56,7 @@ def test_hallucinated_ip_is_rejected_and_template_takes_over():
     result = make_digest(sample_aggregate(), client=client_for(StubTransport([bad])))
     assert result.path == "template_fallback"
     assert "rejected" in " ".join(result.errors)
-    assert "failed validation" in format_message(result)
+    assert "1 answer rejected" in format_message(result)
 
 
 def test_short_answer_is_rejected():
@@ -70,7 +70,7 @@ def test_unreachable_model_falls_back_and_reports_the_error():
     result = make_digest(sample_aggregate(), client=client_for(transport))
     assert result.path == "template_fallback"
     assert "connection refused" in " ".join(result.errors)
-    assert "model unreachable" in format_message(result) or result.notice
+    assert "1 model failed to answer" in format_message(result)
 
 
 def test_markdown_bullets_are_stripped():
