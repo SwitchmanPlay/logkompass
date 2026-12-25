@@ -79,7 +79,7 @@ def test_markdown_bullets_are_stripped():
 
 
 def test_validate_accepts_ips_present_in_the_input():
-    ok, reason = validate(sample_aggregate(), ["198.51.100.7 was loud"] * 5)
+    ok, reason = validate(sample_aggregate(), ["4193 events, 198.51.100.7 was loud"] * 5)
     assert ok and reason == "ok"
 
 

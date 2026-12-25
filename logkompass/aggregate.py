@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 
 from .models import ACCEPTED_KINDS, FAILED_KINDS, IGNORED_KINDS, Event
-from .util import day_bounds, iso, mask_ip, parse_iso
+from .util import day_bounds, iso, mask_ip, parse_iso, safe_name, safe_text
 
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
@@ -116,7 +116,7 @@ def build_aggregate(
                 "ip": show(ip),
                 "count": count,
                 "country": actor.country if actor else None,
-                "as_org": actor.as_org if actor else None,
+                "as_org": safe_text(actor.as_org) if actor else None,
                 "first_seen": (actor.first_seen[:10] if actor and actor.first_seen else None),
                 "users": len(ip_users.get(ip, ())),
             }
@@ -184,6 +184,8 @@ def build_aggregate(
             # R04 to R06 are expected to fire for the owner's own logins. Keep
             # them visible, but tagged, so nobody reads them as an intrusion.
             item["owner"] = True
+        if item.get("username"):
+            item["username"] = safe_name(item["username"])
         if item.get("ip"):
             item["ip"] = show(item["ip"])
         findings.append(item)
@@ -203,7 +205,8 @@ def build_aggregate(
         "kinds": dict(kind_counts.most_common()),
         "top_ips": top_ips,
         "top_users": [
-            {"username": name, "count": count} for name, count in user_counts.most_common(top_n)
+            {"username": safe_name(name), "count": count}
+            for name, count in user_counts.most_common(top_n)
         ],
         "countries": dict(country_counts.most_common(10)),
         "findings": findings,

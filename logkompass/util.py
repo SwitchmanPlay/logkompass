@@ -61,6 +61,21 @@ def parse_duration(spec: str) -> timedelta:
     raise ValueError(f"unsupported duration unit: {spec}")
 
 
+def safe_name(value: str) -> str:
+    """An attacker picks the username, so it could be a sentence aimed at the model."""
+    if re.fullmatch(r"[A-Za-z0-9._@+-]{1,32}", value):
+        return value
+    return f"<odd name, {len(value)} chars>"
+
+
+def safe_text(value: str | None, limit: int = 64) -> str | None:
+    """One short printable line, for names registered by third parties (as_org)."""
+    if value is None:
+        return None
+    printable = "".join(c if c.isprintable() else " " for c in value)
+    return " ".join(printable.split())[:limit]
+
+
 def is_ip(value: str | None) -> bool:
     if not value:
         return False

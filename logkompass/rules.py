@@ -12,7 +12,7 @@ from datetime import timedelta
 from .config import RuleSettings
 from .enrich.history import History, StaticHistory
 from .models import ACCEPTED_KINDS, FAILED_KINDS, NOISE_KINDS, Event, Finding
-from .util import iso, parse_iso
+from .util import iso, parse_iso, safe_name
 
 RULE_SEVERITY = {
     "R01_burst": "medium",
@@ -85,7 +85,7 @@ def r02_user_spray(events, rc: RuleSettings, w_from: str, w_to: str) -> list[Fin
     for ip, group in _by_ip(events, FAILED_KINDS).items():
         users = {e.username for e in group if e.username}
         if len(users) >= rc.spray_distinct_users:
-            sample = ", ".join(sorted(users)[:6])
+            sample = ", ".join(safe_name(name) for name in sorted(users)[:6])
             findings.append(
                 Finding(
                     rule_id="R02_user_spray",
