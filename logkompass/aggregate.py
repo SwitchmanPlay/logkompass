@@ -70,7 +70,6 @@ def build_aggregate(
     owner_ips: list[str] | None = None,
     baseline_min_days: int = 5,
 ) -> dict:
-    start, end = day_bounds(day)
     all_events = events if events is not None else store.events_on_day(day)
 
     owner_networks = _owner_networks(owner_ips)
@@ -133,7 +132,7 @@ def build_aggregate(
     # A busy honeypot fires tens of thousands of findings a day. Sending them all
     # overflowed every model's context window, so the model gets the most severe
     # examples plus exact per-rule totals instead.
-    all_findings = store.findings_between(start, end)
+    all_findings = store.findings_on_day(day)
     by_rule: dict[str, dict] = {}
     rule_ips: dict[str, set[str]] = defaultdict(set)
     for finding in all_findings:

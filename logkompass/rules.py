@@ -12,7 +12,7 @@ from datetime import timedelta
 from .config import RuleSettings
 from .enrich.history import History, StaticHistory
 from .models import ACCEPTED_KINDS, FAILED_KINDS, NOISE_KINDS, Event, Finding
-from .util import iso, parse_iso, safe_name
+from .util import day_bounds, iso, parse_iso, safe_name
 
 RULE_SEVERITY = {
     "R01_burst": "medium",
@@ -46,8 +46,14 @@ def _by_ip(events: list[Event], kinds: frozenset[str] | None = None) -> dict[str
     return grouped
 
 
+def _last_ts(group: list[Event]) -> str:
+    return max(event.ts for event in group)
+
+
 def r01_burst(events, rc: RuleSettings, w_from: str, w_to: str) -> list[Finding]:
+    """Events before `w_from` may start a burst, but it has to end inside the window."""
     findings = []
+    first_end = parse_iso(w_from)
     window = timedelta(minutes=rc.burst_window_minutes)
     for ip, group in _by_ip(events, FAILED_KINDS).items():
         times = sorted(parse_iso(e.ts) for e in group)
@@ -58,7 +64,7 @@ def r01_burst(events, rc: RuleSettings, w_from: str, w_to: str) -> list[Finding]
             while moment - times[left] > window:
                 left += 1
             size = right - left + 1
-            if size > best:
+            if size > best and moment >= first_end:
                 best = size
                 best_span = (times[left], moment)
         if best >= rc.burst_threshold and best_span:
@@ -90,7 +96,7 @@ def r02_user_spray(events, rc: RuleSettings, w_from: str, w_to: str) -> list[Fin
                 Finding(
                     rule_id="R02_user_spray",
                     severity=RULE_SEVERITY["R02_user_spray"],
-                    ts=w_to,
+                    ts=_last_ts(group),
                     window_from=w_from,
                     window_to=w_to,
                     ip=ip,
@@ -113,7 +119,7 @@ def r03_high_value_user(events, rc: RuleSettings, w_from: str, w_to: str) -> lis
             Finding(
                 rule_id="R03_high_value_user",
                 severity=RULE_SEVERITY["R03_high_value_user"],
-                ts=w_to,
+                ts=_last_ts(hits),
                 window_from=w_from,
                 window_to=w_to,
                 ip=ip,
@@ -125,11 +131,12 @@ def r03_high_value_user(events, rc: RuleSettings, w_from: str, w_to: str) -> lis
 
 
 def r04_success_after_failures(events, rc: RuleSettings, w_from: str, w_to: str) -> list[Finding]:
-    findings = []
+    """One finding per IP and account, for the login that followed the most failures."""
+    worst: dict[tuple[str, str], Finding] = {}
     lookback = timedelta(minutes=rc.success_lookback_minutes)
     failures = _by_ip(events, FAILED_KINDS)
     for event in events:
-        if event.kind not in ACCEPTED_KINDS or not event.ip:
+        if event.kind not in ACCEPTED_KINDS or not event.ip or event.ts < w_from:
             continue
         moment = parse_iso(event.ts)
         recent = [
@@ -137,24 +144,25 @@ def r04_success_after_failures(events, rc: RuleSettings, w_from: str, w_to: str)
             for e in failures.get(event.ip, [])
             if moment - lookback <= parse_iso(e.ts) < moment
         ]
-        if len(recent) >= rc.success_after_failures:
-            findings.append(
-                Finding(
-                    rule_id="R04_success_after_failures",
-                    severity=RULE_SEVERITY["R04_success_after_failures"],
-                    ts=event.ts,
-                    window_from=iso(moment - lookback),
-                    window_to=event.ts,
-                    ip=event.ip,
-                    username=event.username,
-                    count=len(recent),
-                    detail=(
-                        f"accepted {event.method or 'login'} after {len(recent)} failures "
-                        f"in the previous {rc.success_lookback_minutes} minutes"
-                    ),
-                )
+        key = (event.ip, event.username or "")
+        known = worst[key].count or 0 if key in worst else 0
+        if len(recent) >= rc.success_after_failures and len(recent) > known:
+            worst[key] = Finding(
+                rule_id="R04_success_after_failures",
+                severity=RULE_SEVERITY["R04_success_after_failures"],
+                ts=event.ts,
+                window_from=iso(moment - lookback),
+                window_to=event.ts,
+                ip=event.ip,
+                username=event.username,
+                count=len(recent),
+                detail=(
+                    f"accepted {event.method or 'login'} after {len(recent)} failures "
+                    f"in the previous {rc.success_lookback_minutes} minutes"
+                ),
+                subject=event.username or "",
             )
-    return findings
+    return list(worst.values())
 
 
 def r05_new_country_success(
@@ -209,6 +217,7 @@ def r06_new_key_fingerprint(
                 username=event.username,
                 count=1,
                 detail=f"unseen public key {event.key_fp}",
+                subject=event.key_fp or "",
             )
         )
     return findings
@@ -222,7 +231,7 @@ def r07_protocol_noise(events, rc: RuleSettings, w_from: str, w_to: str) -> list
                 Finding(
                     rule_id="R07_protocol_noise",
                     severity=RULE_SEVERITY["R07_protocol_noise"],
-                    ts=w_to,
+                    ts=_last_ts(group),
                     window_from=w_from,
                     window_to=w_to,
                     ip=ip,
@@ -239,8 +248,13 @@ def evaluate(
     w_from: str | None = None,
     w_to: str | None = None,
     history: History | None = None,
+    context: list[Event] | None = None,
 ) -> list[Finding]:
-    """Run every rule over one window. Pure function over events plus history."""
+    """Run every rule over one window. Pure function over events plus history.
+
+    `context` holds the events just before the window. Only the two rules that look
+    back in time see them, so a burst or a guessed password across midnight still fires.
+    """
     rc = rc or RuleSettings()
     history = history or StaticHistory()
     if not events and (w_from is None or w_to is None):
@@ -250,12 +264,21 @@ def evaluate(
     w_to = w_to or (timestamps[-1] if timestamps else "")
 
     findings: list[Finding] = []
-    findings += r01_burst(events, rc, w_from, w_to)
+    lookback_events = [*(context or []), *events]
+    findings += r01_burst(lookback_events, rc, w_from, w_to)
     findings += r02_user_spray(events, rc, w_from, w_to)
     findings += r03_high_value_user(events, rc, w_from, w_to)
-    findings += r04_success_after_failures(events, rc, w_from, w_to)
+    findings += r04_success_after_failures(lookback_events, rc, w_from, w_to)
     findings += r05_new_country_success(events, rc, w_from, w_to, history)
     findings += r06_new_key_fingerprint(events, rc, w_from, w_to, history)
     findings += r07_protocol_noise(events, rc, w_from, w_to)
     order = {"high": 0, "medium": 1, "low": 2, "info": 3}
     return sorted(findings, key=lambda f: (order.get(f.severity, 9), f.rule_id, f.ip or ""))
+
+
+def evaluate_day(store, day: str, rc: RuleSettings, history: History) -> list[Finding]:
+    """Findings for one UTC day, always from all of its stored events."""
+    start, end = day_bounds(day)
+    lookback = timedelta(minutes=max(rc.burst_window_minutes, rc.success_lookback_minutes))
+    context = store.events_between(iso(parse_iso(start) - lookback), start)
+    return evaluate(store.events_between(start, end), rc, start, end, history, context)

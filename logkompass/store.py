@@ -47,21 +47,6 @@ CREATE TABLE IF NOT EXISTS actors (
   ever_accepted INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS findings (
-  id          INTEGER PRIMARY KEY,
-  ts          TEXT NOT NULL,
-  rule_id     TEXT NOT NULL,
-  severity    TEXT NOT NULL,
-  ip          TEXT,
-  username    TEXT,
-  window_from TEXT,
-  window_to   TEXT,
-  count       INTEGER,
-  detail      TEXT,
-  UNIQUE(rule_id, ip, window_from)
-);
-CREATE INDEX IF NOT EXISTS idx_findings_ts ON findings(ts);
-
 CREATE TABLE IF NOT EXISTS state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -86,6 +71,29 @@ ADDED_COLUMNS = {
     "events": ("password", "command"),
     "digests": ("status", "provider", "errors"),
 }
+
+# One row per day and subject, so running the rules again cannot pile up copies.
+# Kept apart from SCHEMA because an older table has to be moved out of the way first.
+FINDINGS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS findings (
+  id          INTEGER PRIMARY KEY,
+  day         TEXT NOT NULL,
+  ts          TEXT NOT NULL,
+  rule_id     TEXT NOT NULL,
+  severity    TEXT NOT NULL,
+  ip          TEXT,
+  username    TEXT,
+  window_from TEXT,
+  window_to   TEXT,
+  count       INTEGER,
+  detail      TEXT,
+  subject     TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_findings_key
+  ON findings(day, rule_id, IFNULL(ip, ''), subject);
+"""
+
+SCHEMA_VERSION = 2  # PRAGMA user_version; databases from before it existed say 0
 
 GeoLookup = Callable[[str], tuple[str | None, int | None, str | None]]
 
@@ -133,14 +141,34 @@ class Store:
         store.migrate()
         return store
 
+    def _schema_version(self) -> int:
+        return int(self.conn.execute("PRAGMA user_version").fetchone()[0])
+
     def migrate(self) -> None:
-        self.conn.executescript(SCHEMA)
+        """Bring the schema up to date. Nothing is deleted, and it is instant."""
+        if self._schema_version() >= SCHEMA_VERSION:
+            return
+        # Timer runs overlap: take the write lock first, then look again.
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            if self._schema_version() < SCHEMA_VERSION:
+                self._upgrade()
+
+    def _upgrade(self) -> None:
+        findings = {row["name"] for row in self.conn.execute("PRAGMA table_info(findings)")}
+        if findings and "day" not in findings:
+            # Its UNIQUE key cannot be changed in place. tools/clean_findings.py
+            # turns the old rows into clean ones and drops this table.
+            self.conn.execute("ALTER TABLE findings RENAME TO findings_legacy")
+            self.conn.execute("DROP INDEX IF EXISTS idx_findings_ts")
+        for statement in (SCHEMA + FINDINGS_SCHEMA).split(";"):
+            self.conn.execute(statement)
         for table, columns in ADDED_COLUMNS.items():
             existing = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
             for column in columns:
                 if column not in existing:
                     self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
-        self.conn.commit()
+        self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def close(self) -> None:
         self.conn.close()
@@ -221,18 +249,34 @@ class Store:
         return updated
 
     def insert_findings(self, findings: Iterable[Finding]) -> InsertResult:
+        with self.conn:
+            return self._insert_findings(findings)
+
+    def replace_findings(self, day: str, findings: Sequence[Finding]) -> InsertResult:
+        """Make `findings` the complete set for one day. `inserted` counts the new ones."""
+        if any(finding.day != day for finding in findings):
+            raise ValueError(f"findings of another day passed for {day}")
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            known = {(f.rule_id, f.ip, f.subject) for f in self.findings_on_day(day)}
+            self.conn.execute("DELETE FROM findings WHERE day = ?", (day,))
+            stored = self._insert_findings(findings).inserted
+        fresh = sum(1 for f in findings if (f.rule_id, f.ip, f.subject) not in known)
+        return InsertResult(seen=stored, inserted=fresh)
+
+    def _insert_findings(self, findings: Iterable[Finding]) -> InsertResult:
         result = InsertResult()
         for finding in findings:
             result.seen += 1
             cur = self.conn.execute(
                 "INSERT OR IGNORE INTO findings"
-                " (ts, rule_id, severity, ip, username, window_from, window_to, count, detail)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " (day, ts, rule_id, severity, ip, username, window_from, window_to, count,"
+                "  detail, subject)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 finding.as_row(),
             )
             if cur.rowcount:
                 result.inserted += 1
-        self.conn.commit()
         return result
 
     def record_digest(
@@ -274,7 +318,7 @@ class Store:
 
         cutoff = iso(now_utc() - timedelta(days=days))
         events = self.conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,)).rowcount
-        findings = self.conn.execute("DELETE FROM findings WHERE ts < ?", (cutoff,)).rowcount
+        findings = self.conn.execute("DELETE FROM findings WHERE day < ?", (cutoff[:10],)).rowcount
         actors = self.conn.execute(
             "DELETE FROM actors WHERE ip NOT IN (SELECT DISTINCT ip FROM events WHERE ip IS NOT NULL)"
         ).rowcount
@@ -343,12 +387,15 @@ class Store:
         return int(row["n"])
 
     def accepted_countries_before(self, before: str) -> set[str]:
+        kinds = sorted(ACCEPTED_KINDS)
+        marks = ", ".join("?" for _ in kinds)
+        # EXISTS stops at the first hit; a honeypot has thousands of logins per IP.
         rows = self.conn.execute(
-            "SELECT DISTINCT a.country AS country FROM events e"
-            " JOIN actors a ON a.ip = e.ip"
-            " WHERE e.kind IN ('accepted_password', 'accepted_publickey')"
-            "   AND e.ts < ? AND a.country IS NOT NULL",
-            (before,),
+            "SELECT DISTINCT a.country AS country FROM actors a"
+            " WHERE a.country IS NOT NULL AND EXISTS ("
+            "   SELECT 1 FROM events e WHERE e.ip = a.ip AND e.ts < ?"
+            f"  AND e.kind IN ({marks}))",
+            (before, *kinds),
         ).fetchall()
         return {row["country"] for row in rows}
 
@@ -360,9 +407,9 @@ class Store:
         ).fetchall()
         return {row["key_fp"] for row in rows}
 
-    def findings_between(self, start: str, end: str) -> list[Finding]:
+    def findings_on_day(self, day: str) -> list[Finding]:
         rows = self.conn.execute(
-            "SELECT * FROM findings WHERE ts >= ? AND ts < ? ORDER BY ts, id", (start, end)
+            "SELECT * FROM findings WHERE day = ? ORDER BY ts, id", (day,)
         ).fetchall()
         return [
             Finding(
@@ -375,6 +422,7 @@ class Store:
                 username=row["username"],
                 count=row["count"],
                 detail=row["detail"] or "",
+                subject=row["subject"],
             )
             for row in rows
         ]
@@ -445,9 +493,12 @@ class Store:
             "db_bytes": page_count * page_size,
         }
 
-    def days_with_events(self) -> list[str]:
+    def days_with_events(self, since: str = "", until: str = "9999") -> list[str]:
+        """UTC days that have events, from day `since` up to and including day `until`."""
         rows = self.conn.execute(
-            "SELECT DISTINCT substr(ts, 1, 10) AS day FROM events ORDER BY day"
+            "SELECT DISTINCT substr(ts, 1, 10) AS day FROM events"
+            " WHERE ts >= ? AND ts < ? ORDER BY day",
+            (since, until + "U"),  # "U" sorts right after the "T" of a timestamp
         ).fetchall()
         return [row["day"] for row in rows]
 

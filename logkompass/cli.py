@@ -20,9 +20,9 @@ from .llm import LlmClient
 from .notify import stdout as stdout_sink
 from .notify import telegram as telegram_sink
 from .probe import run_probe
-from .rules import evaluate
+from .rules import evaluate_day
 from .store import Store
-from .util import in_quiet_hours, iso, mask_text, now_utc, parse_duration
+from .util import day_bounds, in_quiet_hours, iso, mask_text, now_utc, parse_duration
 
 DEFAULT_CONFIG_PATHS = ("config.toml", "/etc/logkompass/config.toml")
 
@@ -79,25 +79,32 @@ def cmd_rules(args) -> int:
     try:
         until = now_utc()
         since = until - parse_duration(args.since)
-        w_from, w_to = iso(since), iso(until)
-        events = store.events_between(w_from, w_to)
+        # Whole days, because a day's findings replace the ones stored before.
+        days = store.days_with_events(iso(since)[:10], iso(until)[:10])
         geo = make_geo(cfg)
         history = StoreHistory(
             store, geo=geo if geo.enabled else None,
             known_fingerprints=cfg.rules.known_key_fingerprints,
         )
-        findings = evaluate(events, cfg.rules, w_from, w_to, history)
-        inserted = store.insert_findings(findings)
+        findings, new, repeated = [], 0, 0
+        for day in days:
+            found = evaluate_day(store, day, cfg.rules, history)
+            result = store.replace_findings(day, found)
+            findings += found
+            new += result.inserted
+            repeated += result.duplicates
+        events = sum(store.count_events_between(*day_bounds(day)) for day in days)
         geo.close()
     finally:
         store.close()
     emit(
         {
-            "window": {"from": w_from, "to": w_to},
-            "events": len(events),
+            "window": {"from": iso(since), "to": iso(until)},
+            "days": days,
+            "events": events,
             "findings": [f.to_dict() for f in findings],
-            "new_findings": inserted.inserted,
-            "repeat_findings": inserted.duplicates,
+            "new_findings": new,
+            "repeat_findings": repeated,
         }
     )
     return 0
@@ -279,8 +286,8 @@ def build_parser() -> argparse.ArgumentParser:
         func=cmd_collect
     )
 
-    rules = sub.add_parser("rules", help="run detections over a time window")
-    rules.add_argument("--since", default="24h", help="lookback window, e.g. 45m, 24h, 7d")
+    rules = sub.add_parser("rules", help="run detections, day by day")
+    rules.add_argument("--since", default="24h", help="recompute every UTC day this touches, e.g. 24h, 7d")
     rules.set_defaults(func=cmd_rules)
 
     aggregate = sub.add_parser("aggregate", help="build the daily rollup JSON")
