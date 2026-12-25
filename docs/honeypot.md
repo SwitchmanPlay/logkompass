@@ -10,7 +10,7 @@ fake shell, and turns what they do into a daily plain-English briefing.
 > **passwords tried and the commands run** — enriches and stores them, and sends a
 > short daily summary to Telegram, written by a free LLM or, when none gives a usable
 > answer, by a fixed template. Real admin access stays on a
-> separate high port, on a separate network, so the trap can never endanger anything.
+> separate high port, and the VM sits in its own network, apart from other machines.
 
 ## Why a honeypot?
 
@@ -18,8 +18,8 @@ A hardened server hides SSH on a non-standard port, so it sees almost no attacks
 the logs are empty and there is nothing to triage. That is good security but a
 boring dataset. Internet-wide credential-stuffing overwhelmingly targets **port 22**.
 So instead of hiding, we expose an *intentional* port 22 on a throwaway machine and
-record the flood. The premise held: the sensor logged real attackers within minutes
-of going live.
+record the flood. The premise held: 1,858 events from 12 addresses in a
+little over two hours of data on the first evening.
 
 ## Architecture
 
@@ -44,10 +44,10 @@ flowchart LR
   admin port the real one.
 - **Isolation.** The sensor lives in its own cloud network, separate from any real
   infrastructure. Even a (rare) Cowrie escape reaches only a disposable free VM.
-- **Automation.** `systemd` timers run collection every 15 minutes, the digest and the
-  90-day retention daily; everything survives reboots.
-- **Honest briefings.** Which model wrote a briefing, or why none did, is stored and
-  shown on the dashboard. Between 19 October and 23 December 2026 it was the template
+- **Automation.** `systemd` timers run collection every 15 minutes and the digest
+  daily. A third timer for the 90-day retention starts with the next sensor update.
+- **Honest briefings.** The dashboard shows which model wrote a briefing, or that none
+  did. Storing the exact reason starts with the next sensor update. Between 19 October and 23 December 2026 it was the template
   every day, see the [case study](case-study.md#what-went-wrong-68-days-without-ai).
 
 ## What LogKompass adds
@@ -83,14 +83,14 @@ A single host dominated the volume, hammering the sensor with automated activity
 
 ![Most-tried credentials](https://switchmanplay.github.io/logkompass/findings/chart_creds.png)
 
-Textbook credential stuffing: `root/123456`, `root/1234`, `root/admin`… The
-standout, `root/LeitboGi0ro`, is a well-known default baked into IoT/Linux botnet
-malware — a nice fingerprint of automated, not human, attackers.
+Password guessing from a list: `root/123456`, `root/1234`, `root/admin`… The
+standout, `root/LeitboGi0ro`, is too specific to be a guess, which points to automated,
+not human, attackers.
 
 ![Most-run commands](https://switchmanplay.github.io/logkompass/findings/chart_commands.png)
 
-The commands reveal intent: reconnaissance and attempts to pull down and run the
-next stage of a botnet payload.
+The commands reveal intent: reconnaissance, and small test scripts that check whether
+the machine really executes files.
 
 ## Reproduce it
 
