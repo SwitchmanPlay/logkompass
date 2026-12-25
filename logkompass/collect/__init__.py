@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from ..config import Config
 from ..store import GeoLookup, Store
 from . import authlog, cowrie, journald
@@ -49,6 +51,8 @@ def collect_once(
         if batch.inode is not None:
             position[f"{source}_inode"] = str(batch.inode)
         store.set_states(position)
+        if batch.lost_tail:
+            print("log rotated, but its unread rest could not be read", file=sys.stderr)
         source_detail = {
             "offset": batch.offset,
             "rotated": batch.rotated,

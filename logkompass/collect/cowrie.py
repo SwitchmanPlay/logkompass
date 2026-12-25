@@ -14,7 +14,7 @@ import json
 from dataclasses import dataclass, field
 
 from ..models import Event
-from ..util import iso, parse_iso, sha1
+from ..util import is_ip, iso, parse_iso, sha1
 from .tail import TailResult, read_new_lines
 
 # Cowrie eventid -> (our kind). Everything else (client.version, kex,
@@ -38,29 +38,34 @@ class CowrieBatch:
     skipped: int = 0
 
 
+def _text(value) -> str | None:
+    """Attackers can send lone surrogates, which SQLite refuses and would stop the run."""
+    return None if value is None else str(value).encode("utf-8", "replace").decode("utf-8")
+
+
 def _event_from_record(record: dict, line: str, host_default: str) -> Event | None:
-    kind = EVENT_KINDS.get(record.get("eventid"))
+    kind = EVENT_KINDS.get(str(record.get("eventid")))
     ip = record.get("src_ip")
     stamp = record.get("timestamp")
-    if kind is None or not ip or not stamp:
+    if kind is None or not isinstance(ip, str) or not is_ip(ip) or not stamp:
         return None
     try:
         ts = iso(parse_iso(stamp))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError, OverflowError):
         return None
     port = record.get("src_port")
     return Event(
         ts=ts,
-        host=record.get("sensor") or host_default,
+        host=_text(record.get("sensor")) or host_default,
         kind=kind,
         raw=line,
         raw_hash=sha1(line),
-        username=record.get("username"),
+        username=_text(record.get("username")),
         ip=ip,
         port=int(port) if isinstance(port, int) else None,
         method="ssh",
-        password=record.get("password"),
-        command=record.get("input"),
+        password=_text(record.get("password")),
+        command=_text(record.get("input")),
     )
 
 

@@ -164,3 +164,81 @@ def test_valid_json_that_is_no_object_is_skipped():
 
     assert events_from_cowrie_lines(["[]", "5"]).skipped == 2
     assert events_from_json("[]\n5\n").skipped == 2
+
+
+def test_an_unreadable_log_directory_does_not_stop_collection(tmp_path, monkeypatch):
+    log = tmp_path / "x.log"
+    write(log, "a")
+    reader = Reader(log)
+    reader.run()
+    os.rename(log, tmp_path / "x.log.1")
+    write(log, "b")
+
+    def denied(_path):
+        raise PermissionError("no listing for this user")
+
+    monkeypatch.setattr(os, "listdir", denied)
+    assert reader.run() == ["b"]
+    assert reader.last.lost_tail is True
+
+
+def test_an_unreadable_rotated_file_is_skipped_and_reported(tmp_path, monkeypatch):
+    import builtins
+
+    log = tmp_path / "x.log"
+    write(log, "a")
+    reader = Reader(log)
+    reader.run()
+    os.rename(log, tmp_path / "x.log.1")
+    write(log, "b")
+    real_open = builtins.open
+
+    def guarded(name, *args, **kwargs):
+        if str(name).endswith(".1"):
+            raise PermissionError("rotated files belong to root")
+        return real_open(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", guarded)
+    assert reader.run() == ["b"]
+    assert reader.last.lost_tail is True
+    assert reader.run() == []
+
+
+@pytest.mark.parametrize("cap", [1, 50])
+def test_copytruncate_finishes_the_copy_first(tmp_path, cap):
+    log = tmp_path / "x.log"
+    write(log, "first", "second")
+    reader = Reader(log, cap=50)
+    reader.run()
+    reader.cap = cap
+    write(log, "late 1", "late 2", mode="ab")
+    (tmp_path / "x.log.1").write_bytes(log.read_bytes())
+    write(log, "new")  # truncated in place, same inode
+    assert reader.drain() == ["late 1", "late 2", "new"]
+
+
+def test_truncation_without_a_copy_is_reported(tmp_path):
+    log = tmp_path / "x.log"
+    write(log, "a", "b", "c")
+    reader = Reader(log)
+    reader.run()
+    write(log, "d")
+    assert reader.run() == ["d"]
+    assert reader.last.lost_tail is True
+
+
+def test_a_poisoned_cowrie_line_cannot_block_collection(tmp_path):
+    log = tmp_path / "cowrie.json"
+    odd = {"eventid": "cowrie.login.failed", "src_ip": "198.51.100.7",
+           "timestamp": "2026-12-01T00:00:00Z"}
+    write(
+        log,
+        json.dumps({**odd, "username": "a", "password": "\ud800"}),
+        json.dumps({**odd, "username": ["x"], "password": {"y": 1}}),
+        json.dumps({**odd, "username": "fine", "password": "p", "src_ip": ["1"]}),
+    )
+    cfg = Config.from_dict({"collect": {"source": "cowrie", "cowrie_json_path": str(log)}}, env={})
+    store = memory_store()
+    collect_once(store, cfg)
+    assert collect_once(store, cfg)["lines"] == 0
+    assert store.stats()["events"] == 2  # the third has no usable address

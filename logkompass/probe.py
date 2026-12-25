@@ -23,6 +23,13 @@ class Check:
         return f"[{'ok' if self.ok else 'FAIL'}] {self.name}: {self.detail}"
 
 
+def rotation_note(path: Path) -> str:
+    """Lines written just before a rotation are only in the rotated file."""
+    if os.access(path.parent, os.R_OK | os.X_OK):
+        return ""
+    return " (directory not listable, lines written just before a rotation will be lost)"
+
+
 def check_log_source(cfg: Config) -> Check:
     if cfg.collect.source == "journald":
         binary = shutil.which("journalctl")
@@ -41,13 +48,13 @@ def check_log_source(cfg: Config) -> Check:
             return Check("log source", False, f"{path} does not exist (is cowrie running?)")
         if not os.access(path, os.R_OK):
             return Check("log source", False, f"{path} is not readable by this user")
-        return Check("log source", True, f"cowrie JSON {path}, {path.stat().st_size} bytes")
+        return Check("log source", True, f"cowrie JSON {path}, {path.stat().st_size} bytes" + rotation_note(path))
     path = Path(cfg.collect.authlog_path)
     if not path.is_file():
         return Check("log source", False, f"{path} does not exist (Ubuntu 24.04 may lack rsyslog)")
     if not os.access(path, os.R_OK):
         return Check("log source", False, f"{path} is not readable by this user")
-    return Check("log source", True, f"{path}, {path.stat().st_size} bytes")
+    return Check("log source", True, f"{path}, {path.stat().st_size} bytes" + rotation_note(path))
 
 
 def check_database(cfg: Config) -> Check:
