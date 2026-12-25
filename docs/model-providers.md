@@ -99,7 +99,8 @@ and `logkompass probe` fails.
 
 **Reasoning models on OpenRouter.** Thinking counts against `max_tokens`. If it uses them
 up, the reply is an HTTP 200 with empty text and `finish_reason: length`. Switch it off
-with `extra_body = { reasoning = { enabled = false } }`. A few models make reasoning
+with `extra_body = { reasoning = { enabled = false } }`. If an OpenRouter model still runs into
+the limit that way, the client asks once more with thinking switched off. A few models make reasoning
 mandatory and answer that with HTTP 400; give those a higher `max_tokens` instead.
 
 ## Free hosted model IDs drift
@@ -111,7 +112,8 @@ had disappeared by the end. What helps:
 - Keep the local provider first in the chain. A retired hosted id then costs you nothing.
 - List more than one hosted fallback, as in `config.example.toml`. The last one there,
   `openrouter/free`, is a router that picks any free model.
-- See what is gone, without a key:
+- See what is gone, without a key. A listed model can still be dead, only a real request
+  (below) shows that:
 
 ```bash
 python tools/model_check.py --list --config config.toml

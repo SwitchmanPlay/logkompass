@@ -101,13 +101,19 @@ The premise held immediately: the first real attacker arrived within minutes.
 
 From 17 October to 23 December 2026 no model wrote a usable briefing. On 67 of these 68
 days in a row the template stood in, and the one model answer, for 18 October, was leaked
-reasoning. One cause was fixed on 31 October: duplicate findings had made the prompt too
-large for every model. The briefings stayed on the template after that, this time unnoticed,
-because the pipeline hid it well:
+reasoning. From 20 to 30 October every model refused the prompt with HTTP 400, because duplicate
+findings had made it too large. That was fixed on 31 October, and then the chain failed for
+three other reasons at once, day after day:
+
+- The first model had been retired (HTTP 404).
+- Two models shared a free pool that was rate-limited every morning (HTTP 429).
+- The last one spent its whole limit of 700 tokens on thinking and returned an empty answer.
+  With thinking switched off, the same model writes a valid briefing in about a second.
+
+Nobody noticed, because the pipeline hid it well:
 
 - The message blamed "failed validation" even when no model had answered at all.
-- The real errors were only printed, not stored with the digest. One configured model
-  was retired by its provider along the way, but that alone does not explain the gap.
+- The real errors were only printed to the server's journal, not stored with the digest.
 - The dashboard removed the fallback notice and kept the heading "Latest AI briefing"
   with a hard-coded model name.
 

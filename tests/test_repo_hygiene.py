@@ -30,12 +30,12 @@ def test_the_example_config_loads_and_skips_what_is_gone():
     cfg = Config.from_dict(data, env=env)
     assert [p.model for p in cfg.providers] == [
         "qwen3-27b",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "openrouter/free",
         "google/gemma-4-31b-it:free",
         "google/gemma-4-26b-a4b-it:free",
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "openrouter/free",
     ]
-    nemotron = cfg.providers[3]
+    nemotron = cfg.providers[1]
     assert nemotron.extra_body == {"reasoning": {"enabled": False}}
     assert min(p.max_tokens for p in cfg.providers[1:]) > 700
 
@@ -44,3 +44,11 @@ def test_the_design_docs_name_no_server():
     spec = ROOT / "docs" / "superpowers" / "specs" / "2026-09-27-cowrie-honeypot-phase1-design.md"
     addresses = set(re.findall(r"\d{1,3}(?:\.\d{1,3}){3}", spec.read_text(encoding="utf-8")))
     assert addresses <= {"0.0.0.0"}
+
+
+def test_the_collector_unit_can_read_cowries_log_under_home():
+    from logkompass.config import Collect
+
+    assert Collect().cowrie_json_path.startswith("/home/")
+    unit = (Path(__file__).resolve().parents[1] / "systemd" / "logkompass-collect.service").read_text()
+    assert "ProtectHome=read-only" in unit  # "true" would hide /home and stop collection

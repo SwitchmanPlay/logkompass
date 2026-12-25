@@ -103,3 +103,41 @@ def test_content_parts_are_joined():
         {"choices": [{"message": {"content": [{"text": "a"}, {"text": "b"}]}}]}
     )
     assert text == "ab"
+
+
+def thinker(reply_without_thinking="five good lines", finish="length"):
+    """A reasoning model that uses up max_tokens on thinking, as the sensor saw for weeks."""
+    calls = []
+
+    def transport(url, payload, headers, timeout):
+        calls.append(payload)
+        if payload.get("reasoning") == {"enabled": False}:
+            return {"choices": [{"message": {"content": reply_without_thinking}}]}
+        return {"choices": [{"message": {"content": ""}, "finish_reason": finish}]}
+
+    return transport, calls
+
+
+def test_an_answer_lost_to_thinking_is_asked_for_again_without_it():
+    transport, calls = thinker()
+    result = LlmClient([CLOUD], transport=transport, retries=0).complete("s", "u")
+    assert result.text == "five good lines"
+    assert len(calls) == 2
+    assert [a.outcome for a in result.attempts] == ["empty", "ok"]
+    assert "length" in result.attempts[0].detail
+
+
+def test_thinking_is_only_switched_off_when_it_can_help():
+    other_reason, calls = thinker(finish="stop")
+    with pytest.raises(LlmError):
+        LlmClient([CLOUD], transport=other_reason, retries=0).complete("s", "u")
+    assert len(calls) == 1
+
+    configured = Provider(
+        name="c", base_url=CLOUD.base_url, model="m", extra_body={"reasoning": {"effort": "low"}}
+    )
+    for provider in (configured, LOCAL):  # the owner's own setting wins, and it is OpenRouter's switch
+        transport, calls = thinker()
+        with pytest.raises(LlmError):
+            LlmClient([provider], transport=transport, retries=0).complete("s", "u")
+        assert len(calls) == 1

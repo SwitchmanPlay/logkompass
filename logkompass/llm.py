@@ -51,6 +51,10 @@ class LlmError(RuntimeError):
 class EmptyReply(LlmError):
     """The server answered, but without any usable text."""
 
+    def __init__(self, message: str, finish_reason: str | None = None) -> None:
+        super().__init__(message)
+        self.finish_reason = finish_reason
+
 
 class ErrorReply(LlmError):
     """The server answered with an error object, sometimes inside an HTTP 200."""
@@ -165,7 +169,7 @@ def extract_text(response: dict) -> str:
     if not text:
         # "length" here usually means a reasoning model spent max_tokens on thinking.
         reason = choices[0].get("finish_reason") or "unknown"
-        raise EmptyReply(f"response contained no text, finish_reason {reason}")
+        raise EmptyReply(f"response contained no text, finish_reason {reason}", reason)
     return text
 
 
@@ -191,6 +195,30 @@ class LlmClient:
         payload.update(provider.extra_body or {})
         return payload
 
+    def _ask(self, provider: Provider, system: str, user: str) -> tuple[dict, str]:
+        """One reply and its text.
+
+        Thinking counts against max_tokens. A model that spent them all on it returns
+        nothing, so OpenRouter models get a second chance with thinking switched off.
+        """
+        url = provider.base_url.rstrip("/") + "/chat/completions"
+        payload = self._payload(provider, system, user)
+        headers = self._headers(provider)
+        response = self.transport(url, payload, headers, provider.timeout_seconds)
+        try:
+            return response, extract_text(response)
+        except EmptyReply as error:
+            if (
+                error.finish_reason != "length"
+                or "reasoning" in payload
+                or "openrouter.ai" not in provider.base_url
+            ):
+                raise
+            self._note(provider, *classify(error))
+        payload["reasoning"] = {"enabled": False}
+        response = self.transport(url, payload, headers, provider.timeout_seconds)
+        return response, extract_text(response)
+
     def _headers(self, provider: Provider) -> dict:
         headers = {"Content-Type": "application/json", "User-Agent": "logkompass/0.1"}
         if provider.api_key:
@@ -213,17 +241,10 @@ class LlmClient:
         """
         self.attempts = []
         for provider in self.providers:
-            url = provider.base_url.rstrip("/") + "/chat/completions"
             for _ in range(self.retries + 1):
                 started = time.monotonic()
                 try:
-                    response = self.transport(
-                        url,
-                        self._payload(provider, system, user),
-                        self._headers(provider),
-                        provider.timeout_seconds,
-                    )
-                    text = extract_text(response)
+                    response, text = self._ask(provider, system, user)
                 except Exception as error:  # noqa: BLE001 - any failure means: next provider
                     self._note(provider, *classify(error))
                     continue
