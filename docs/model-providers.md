@@ -105,7 +105,7 @@ mandatory and answer that with HTTP 400; give those a higher `max_tokens` instea
 ## Free hosted model IDs drift
 
 OpenRouter renames and retires `:free` models regularly, so a hard-coded id will
-eventually 404. The honeypot once ran on the template for 66 days, and one of its models
+eventually 404. The honeypot once went 68 days without a usable model answer, and one of its models
 had disappeared by the end. What helps:
 
 - Keep the local provider first in the chain. A retired hosted id then costs you nothing.

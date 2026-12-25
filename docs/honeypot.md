@@ -48,7 +48,7 @@ flowchart LR
   90-day retention daily; everything survives reboots.
 - **Honest briefings.** Which model wrote a briefing, or why none did, is stored and
   shown on the dashboard. Between 19 October and 23 December 2026 it was the template
-  every day, see the [case study](case-study.md#what-went-wrong-66-days-without-ai).
+  every day, see the [case study](case-study.md#what-went-wrong-68-days-without-ai).
 
 ## What LogKompass adds
 

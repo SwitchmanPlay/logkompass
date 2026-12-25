@@ -161,9 +161,11 @@ api_key = "env:OPENROUTER_API_KEY"
 
 Three guards around the model output:
 
-1. **Shape.** Exactly five usable lines, markdown bullets stripped, absurd lengths rejected.
+1. **Shape.** Five usable lines, markdown bullets stripped, absurd lengths rejected. Anything
+   after the fifth line is cut off.
 2. **Grounding.** Every IP, date, number and percentage in the answer must match the
-   aggregate, the event total has to be there, and "no high-severity findings" is only
+   aggregate, and so must the trend and the common country names. The event total has to
+   be there, links and shell commands are refused, and "no high-severity findings" is only
    accepted when that is true. A model that invents an attacker is worse than no model,
    so the answer is discarded. This checks that a number exists in the data, not that the
    sentence around it uses it correctly.

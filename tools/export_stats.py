@@ -23,6 +23,12 @@ from pathlib import Path
 FOOTER_RE = re.compile(r"^model: (?P<model>.+) via (?P<provider>.+), [\d.]+ s$")
 NOTICE_RE = re.compile(r"^\[template (?:fallback|digest)[:,] (?P<reason>.*)\]$")
 NOT_RECORDED = "not recorded"
+LEAKED = "a model answered, but leaked its reasoning"
+# Short copy of logkompass.util.REASONING_RE, for rows written before a status existed.
+LEAK_RE = re.compile(r"\b(?:we|i) need to (?:write|output)\b|\bthe user wants\b|\blet me (?:analyze|think)\b", re.I)
+PUBLISHED = (
+    "day", "created_at", "status", "model", "provider", "reason", "failures", "lines"
+)
 
 
 def digest_entry(row: dict) -> dict:
@@ -46,6 +52,8 @@ def digest_entry(row: dict) -> dict:
         is_ai = path != "template_fallback" if path else footer is not None
         status = "ai" if is_ai else "template"
         reason = None if is_ai else NOT_RECORDED
+        if is_ai and LEAK_RE.search(row["text"]):
+            status, reason = "rejected", LEAKED
     elif status != "ai":
         reason = notice.group("reason") if notice else NOT_RECORDED
     entry = {
@@ -58,7 +66,6 @@ def digest_entry(row: dict) -> dict:
         # Outcomes only. The stored details can name hosts.
         "failures": dict(Counter(a["outcome"] for a in json.loads(row.get("errors") or "[]"))),
         "lines": lines[:5],
-        "text": row["text"],
     }
     if status == "ai":
         entry["model"] = row.get("model") or (footer.group("model") if footer else None)
@@ -100,6 +107,7 @@ def export(db: str) -> dict:
 
     out = {
         "generated_from": "LogKompass Cowrie sensor",
+        "ai_history_complete": True,
         "exported_at": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}",  # noqa: UP017 old Pythons
         "period": {"from": first, "to": last},
         "totals": {

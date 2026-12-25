@@ -52,7 +52,7 @@ def show(data, now="2026-12-25T12:00:00Z"):
     return json.loads(done.stdout)
 
 
-def snapshot(status="template", reason="not recorded", streak=66, **digest):
+def snapshot(status="template", reason="not recorded", streak=68, **digest):
     return {
         "exported_at": "2026-12-25T04:00:00Z",
         "period": {"from": "2026-09-27T19:00:00Z", "to": "2026-12-25T04:00:00Z"},
@@ -63,9 +63,10 @@ def snapshot(status="template", reason="not recorded", streak=66, **digest):
             "reason": reason, "lines": ["<b>one</b>", "two"], "text": "raw", **digest,
         },
         "last_ai_digest": {
-            "day": "2026-10-18", "model": "nvidia/some-model:free", "provider": "openrouter-x",
+            "day": "2026-10-16", "model": "nvidia/some-model:free", "provider": "openrouter-x",
         },
         "fallback_streak": streak,
+        "ai_history_complete": True,
     }
 
 
@@ -75,8 +76,8 @@ def test_a_template_day_is_not_called_ai():
     assert "Latest briefing" in page["app"] and "Latest AI briefing" not in page["app"]
     assert "Fixed template, no AI" in page["app"]
     assert "reason not recorded" in page["app"]
-    assert "No AI briefing for 66 days" in page["app"]
-    assert "2026-10-18" in page["app"] and "some-model" in page["app"]
+    assert "No AI briefing for 68 days" in page["app"]
+    assert "2026-10-16" in page["app"] and "some-model" in page["app"]
     assert "<b>one</b>" in page["app"]
     assert "2026-09-27 to 2026-12-25" in page["app"]
     assert "1,500" in page["app"]
@@ -126,3 +127,18 @@ def test_the_page_makes_no_claim_before_the_data_is_loaded():
     static = re.sub(r"<script>.*?</script>", "", PAGE.read_text(encoding="utf-8"), flags=re.S)
     assert "LIVE SENSOR" not in static
     assert "innerHTML" not in PAGE.read_text(encoding="utf-8")
+
+
+@needs_node
+def test_a_dead_collector_is_not_live_even_if_the_export_is_new():
+    data = snapshot()
+    data["period"]["to"] = "2026-12-18T04:00:00Z"
+    assert show(data)["badge-text"] == "SNAPSHOT 2026-12-18"
+
+
+@needs_node
+def test_a_gap_in_the_history_is_not_called_the_last_briefing():
+    data = dict(snapshot(streak=None), ai_history_complete=False)
+    page = show(data)
+    assert "last known AI briefing" in page["app"]
+    assert "No AI briefing for" not in page["app"]

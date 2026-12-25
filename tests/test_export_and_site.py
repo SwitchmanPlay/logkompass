@@ -48,8 +48,10 @@ def old_export(day="2026-12-23", text=TEMPLATE_TEXT):
 
 SEED = {
     "last_ai_digest": {
-        "day": "2026-10-18", "model": "m", "provider": "p", "created_at": "2026-10-19T07:08:00Z"
-    }
+        "day": "2026-10-16", "model": "m", "provider": "p", "created_at": "2026-10-17T07:08:00Z"
+    },
+    "latest_digest": {"day": "2026-12-23", "status": "template"},
+    "fallback_streak": 68,
 }
 
 
@@ -133,8 +135,10 @@ def test_export_reads_a_database_that_was_never_migrated(tmp_path):
 
 def test_old_shape_is_normalised_with_the_seed():
     data = build_site.normalise(old_export(), SEED)
-    assert data["last_ai_digest"]["day"] == "2026-10-18"
-    assert data["fallback_streak"] == 66
+    assert data["last_ai_digest"]["day"] == "2026-10-16"
+    assert data["fallback_streak"] == 68
+    assert data["ai_history_complete"] is True
+    assert "text" not in data["latest_digest"]
     assert data["latest_digest"]["status"] == "template"
     assert data["latest_digest"]["reason"] == "not recorded"
     assert data["latest_digest"]["lines"][0] == "line 1"
@@ -216,5 +220,23 @@ def test_build_refuses_garbage_without_touching_the_output(tmp_path):
 def test_the_committed_seed_knows_the_last_real_briefing():
     seed = json.loads((ROOT / "docs" / "findings" / "stats.json").read_text(encoding="utf-8"))
     assert "by_hour" not in seed
-    assert seed["last_ai_digest"]["day"] >= "2026-10-18"
+    assert (seed["last_ai_digest"]["day"], seed["fallback_streak"]) == ("2026-10-16", 68)
+    assert "failed validation" not in json.dumps(seed)
     assert build_site.normalise(seed, {}) == seed
+
+
+def test_an_old_export_after_the_seed_admits_the_gap():
+    # A sensor on old code only sends its latest digest. A model may have answered in between.
+    data = build_site.normalise(old_export(day="2026-12-28"), SEED)
+    assert data["ai_history_complete"] is False
+    assert data["fallback_streak"] is None
+    next_day = build_site.normalise(old_export(day="2026-12-24"), SEED)
+    assert next_day["ai_history_complete"] is True
+    assert next_day["fallback_streak"] == 69
+
+
+def test_a_leaked_answer_is_not_an_ai_briefing():
+    leak = AI_TEXT.replace("line 1", "We need to output exactly five lines, plain text.")
+    data = build_site.normalise(old_export(text=leak), SEED)
+    assert data["latest_digest"]["status"] == "rejected"
+    assert data["last_ai_digest"]["day"] == "2026-10-16"

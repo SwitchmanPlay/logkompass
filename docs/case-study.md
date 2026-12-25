@@ -97,11 +97,12 @@ The premise held immediately: the first real attacker arrived within minutes.
 - **Shipped:** dashboard on GitHub Pages, data refreshed on a schedule, daily briefing
   to Telegram.
 
-## What went wrong: 66 days without AI
+## What went wrong: 68 days without AI
 
-From 19 October to 23 December 2026 the template wrote every single briefing. The first
-cause was found and fixed on 31 October: duplicate findings had made the prompt too large
-for every model. The briefings stayed on the template after that, this time unnoticed,
+From 17 October to 23 December 2026 no model wrote a usable briefing. On 67 of these 68
+days in a row the template stood in, and the one model answer, for 18 October, was leaked
+reasoning. One cause was fixed on 31 October: duplicate findings had made the prompt too
+large for every model. The briefings stayed on the template after that, this time unnoticed,
 because the pipeline hid it well:
 
 - The message blamed "failed validation" even when no model had answered at all.

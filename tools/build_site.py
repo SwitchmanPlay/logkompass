@@ -16,12 +16,12 @@ import os
 import re
 import shutil
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from export_stats import ai_summary, digest_entry  # noqa: E402
+from export_stats import PUBLISHED, ai_summary, digest_entry  # noqa: E402
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 REDACTED = "[sensor]"
@@ -65,7 +65,7 @@ def latest_digest(raw: dict) -> dict | None:
     if not digest:
         return None
     if "status" in digest:
-        return {key: digest.get(key) for key in digest_entry(dict(digest, errors=None))}
+        return {key: digest.get(key) for key in PUBLISHED}
     return digest_entry(digest)
 
 
@@ -85,12 +85,23 @@ def last_ai(raw: dict, latest: dict | None, seed: dict) -> dict | None:
     return max((k for k in known if k), key=lambda k: k["day"], default=None)
 
 
-def streak(raw: dict, latest: dict | None, ai: dict | None) -> int | None:
+def streak(raw: dict, latest: dict | None, seed: dict) -> int | None:
+    """Template digests in a row, or None if this export cannot tell.
+
+    An old export only holds the latest digest. That is enough up to the day after the
+    seed. Later, a model may have answered on a day we never saw, so nothing is claimed.
+    """
     if "fallback_streak" in raw:
         return raw["fallback_streak"]
-    if not latest or not ai:
-        return None  # an old export without a seed: unknown, so claim nothing
-    return max(0, (date.fromisoformat(latest["day"]) - date.fromisoformat(ai["day"])).days)
+    if latest and latest["status"] == "ai":
+        return 0
+    known, seen = seed.get("fallback_streak"), seed.get("latest_digest")
+    if not latest or known is None or not seen:
+        return None
+    if latest["day"] == seen["day"]:
+        return known
+    following = date.fromisoformat(seen["day"]) + timedelta(days=1)
+    return known + 1 if latest["day"] == following.isoformat() else None
 
 
 def normalise(raw, seed: dict, secret: str | None = None) -> dict:
@@ -104,7 +115,7 @@ def normalise(raw, seed: dict, secret: str | None = None) -> dict:
         raw = redact(raw, secret)
     try:
         latest, span = latest_digest(raw), period(raw)
-        ai = last_ai(raw, latest, seed)
+        ai, in_a_row = last_ai(raw, latest, seed), streak(raw, latest, seed)
         # An old export has no timestamp. The newest thing it mentions is the safe guess.
         newest = max(filter(None, [span["to"], (latest or {}).get("created_at")]), default=None)
         return {
@@ -119,7 +130,8 @@ def normalise(raw, seed: dict, secret: str | None = None) -> dict:
             **{name: table(raw, name) for name in TABLES},
             "latest_digest": latest,
             "last_ai_digest": ai,
-            "fallback_streak": streak(raw, latest, ai),
+            "fallback_streak": in_a_row,
+            "ai_history_complete": raw.get("ai_history_complete", in_a_row is not None),
         }
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError(f"unexpected export format: {type(error).__name__} {error}") from error

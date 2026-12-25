@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sqlite3
 import sys
 import tomllib
@@ -44,6 +45,9 @@ def read_only(db: str) -> sqlite3.Connection:
 
 
 def backup(db: str) -> Path:
+    size, free = Path(db).stat().st_size, shutil.disk_usage(Path(db).resolve().parent).free
+    if free < size * 1.2:
+        raise SystemExit(f"not enough disk space for a backup: {size} bytes needed, {free} free")
     target = Path(f"{Path(db).with_suffix('')}.backup-{now_utc():%Y%m%dT%H%M%S}.db")
     # The database holds passwords and addresses: owner only, from the first byte.
     os.close(os.open(target, os.O_CREAT | os.O_EXCL, 0o600))
@@ -158,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     report(before, after)
     if not args.apply:
         print("dry run, nothing written")
+    elif not args.no_backup:
+        print("delete the backup once all looks fine: prune does not reach the addresses in it")
     return 0
 
 

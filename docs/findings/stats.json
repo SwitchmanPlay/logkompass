@@ -324,14 +324,14 @@
    "16 failed attempts, most targeted usernames root, admin, support; 4612 accepted.",
    "High: R05_new_country_success for 2.57.122.164 (RO, first successful login from this country).",
    "Check that this login was you; if not, rotate keys and close password auth."
-  ],
-  "text": "LogKompass honeypot-01, 2026-12-23\n\n[template fallback, model output failed validation]\n23602 auth events from 161 IPs, 24 percent above the 7-day average.\nLoudest source 77.239.124.236, US, Banatsync Srl, 5144 attempts, first seen 2026-12-23.\n16 failed attempts, most targeted usernames root, admin, support; 4612 accepted.\nHigh: R05_new_country_success for 2.57.122.164 (RO, first successful login from this country).\nCheck that this login was you; if not, rotate keys and close password auth.\n\nmodel: none, deterministic template, 2026-12-24T07:07:46Z"
+  ]
  },
  "last_ai_digest": {
-  "day": "2026-10-18",
-  "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-  "provider": "openrouter-nemotron-nano",
-  "created_at": "2026-10-19T07:12:00Z"
+  "day": "2026-10-16",
+  "model": "poolside/laguna-s-2.1:free",
+  "provider": "openrouter-laguna",
+  "created_at": "2026-10-17T07:07:14Z"
  },
- "fallback_streak": 66
+ "fallback_streak": 68,
+ "ai_history_complete": true
 }

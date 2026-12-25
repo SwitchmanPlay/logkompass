@@ -110,16 +110,17 @@ function digestOf(d){
     lines: rows.filter(l => l !== footer && !/^\[.*\]$/.test(l)) };
 }
 const day = iso => (iso||'').slice(0,10);
-function exportedAt(d){
+// Age of the newest event, not of the export: a stuck collector still exports every 6 hours.
+function newestData(d){
   const hour = (d.by_hour||[]).map(r=>r.hour).sort().pop();
-  return d.exported_at || (hour ? hour+':00:00Z' : d.latest_digest?.created_at);
+  return d.period?.to || (hour ? hour+':00:00Z' : d.exported_at || d.latest_digest?.created_at);
 }
 function showAge(d){
-  const at = exportedAt(d);
+  const at = newestData(d);
   const live = at && Date.now() - new Date(at).getTime() < 24*3600*1000;
   document.getElementById('badge').className = live ? 'badge' : 'badge old';
   document.getElementById('badge-text').textContent = live ? 'LIVE SENSOR' : 'SNAPSHOT ' + (day(at) || 'of unknown age');
-  document.getElementById('updated').textContent = at ? 'exported ' + at : '';
+  document.getElementById('updated').textContent = at ? 'newest event ' + at : '';
 }
 
 fetch('findings/stats.json').then(r=>r.json()).then(d=>{
@@ -141,7 +142,7 @@ fetch('findings/stats.json').then(r=>r.json()).then(d=>{
     tile(N(d.totals?.distinct_ips), 'distinct attacker IPs'),
     tile(N(commands), 'commands run in the trap'),
     tile((topip.ip||'—'), 'loudest attacker'+(topip.country?' · '+topip.country+(topip.as_org?' · '+topip.as_org:''):''), 'alt'),
-    tile(lastAi?.day || 'none on record', 'last AI briefing'+(lastAi?.model?' · '+lastAi.model:''), 'alt plain'),
+    tile(lastAi?.day || 'none on record', (d.ai_history_complete ? 'last AI briefing' : 'last known AI briefing')+(lastAi?.model?' · '+lastAi.model:''), 'alt plain'),
   );
   app.append(tiles);
 
