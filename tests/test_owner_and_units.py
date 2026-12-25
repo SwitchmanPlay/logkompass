@@ -91,7 +91,7 @@ def test_full_history_states_the_comparison():
 def test_unit_accepts_a_list_for_both_distro_families():
     cfg = Config.from_dict({"collect": {"unit": ["ssh", "sshd"]}}, env={})
     assert cfg.collect.units == ["ssh", "sshd"]
-    assert build_command(cfg.collect.units, None, 10)[:5] == [
+    assert build_command(cfg.collect.units, None)[:5] == [
         "journalctl", "-u", "ssh", "-u", "sshd",
     ]
 

@@ -9,10 +9,11 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from .models import ACCEPTED_KINDS, FAILED_KINDS, Actor, Event, Finding
-from .util import day_bounds, parse_iso
+from .util import REASONING_RE, day_bounds, mask_text, now_utc, parse_iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -47,21 +48,6 @@ CREATE TABLE IF NOT EXISTS actors (
   ever_accepted INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS findings (
-  id          INTEGER PRIMARY KEY,
-  ts          TEXT NOT NULL,
-  rule_id     TEXT NOT NULL,
-  severity    TEXT NOT NULL,
-  ip          TEXT,
-  username    TEXT,
-  window_from TEXT,
-  window_to   TEXT,
-  count       INTEGER,
-  detail      TEXT,
-  UNIQUE(rule_id, ip, window_from)
-);
-CREATE INDEX IF NOT EXISTS idx_findings_ts ON findings(ts);
-
 CREATE TABLE IF NOT EXISTS state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -73,9 +59,42 @@ CREATE TABLE IF NOT EXISTS digests (
   model      TEXT NOT NULL,
   path       TEXT NOT NULL,
   latency_ms INTEGER,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  status     TEXT,
+  provider   TEXT,
+  errors     TEXT
 );
 """
+
+# Columns added after the first release, for databases that already existed.
+# digests.status stays NULL on old rows: the reason for a fallback was not recorded.
+ADDED_COLUMNS = {
+    "events": ("password", "command"),
+    "digests": ("status", "provider", "errors"),
+}
+
+# One row per day and subject, so running the rules again cannot pile up copies.
+# Kept apart from SCHEMA because an older table has to be moved out of the way first.
+FINDINGS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS findings (
+  id          INTEGER PRIMARY KEY,
+  day         TEXT NOT NULL,
+  ts          TEXT NOT NULL,
+  rule_id     TEXT NOT NULL,
+  severity    TEXT NOT NULL,
+  ip          TEXT,
+  username    TEXT,
+  window_from TEXT,
+  window_to   TEXT,
+  count       INTEGER,
+  detail      TEXT,
+  subject     TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_findings_key
+  ON findings(day, rule_id, IFNULL(ip, ''), subject);
+"""
+
+SCHEMA_VERSION = 2  # PRAGMA user_version; databases from before it existed say 0
 
 GeoLookup = Callable[[str], tuple[str | None, int | None, str | None]]
 
@@ -117,19 +136,52 @@ class Store:
         target = str(path)
         if target != ":memory:":
             Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(target)
+        # The collector can hold the write lock for a while on a small host.
+        conn = sqlite3.connect(target, timeout=30)
         store = cls(conn)
         store.migrate()
         return store
 
+    def _schema_version(self) -> int:
+        return int(self.conn.execute("PRAGMA user_version").fetchone()[0])
+
     def migrate(self) -> None:
-        self.conn.executescript(SCHEMA)
-        # Additive columns for honeypot data on databases created before they existed.
-        existing = {row["name"] for row in self.conn.execute("PRAGMA table_info(events)")}
-        for column in ("password", "command"):
-            if column not in existing:
-                self.conn.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT")
-        self.conn.commit()
+        """Bring the schema up to date. Nothing is deleted, and it is instant."""
+        if self._schema_version() >= SCHEMA_VERSION:
+            return
+        # Timer runs overlap: take the write lock first, then look again.
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            if self._schema_version() < SCHEMA_VERSION:
+                self._upgrade()
+
+    def _upgrade(self) -> None:
+        findings = {row["name"] for row in self.conn.execute("PRAGMA table_info(findings)")}
+        if findings and "day" not in findings:
+            # Its UNIQUE key cannot be changed in place. tools/clean_findings.py
+            # turns the old rows into clean ones and drops this table.
+            self.conn.execute("ALTER TABLE findings RENAME TO findings_legacy")
+            self.conn.execute("DROP INDEX IF EXISTS idx_findings_ts")
+        for statement in (SCHEMA + FINDINGS_SCHEMA).split(";"):
+            self.conn.execute(statement)
+        for table, columns in ADDED_COLUMNS.items():
+            existing = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
+            for column in columns:
+                if column not in existing:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        self._flag_old_leaks()
+        self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _flag_old_leaks(self) -> None:
+        """Before validation was strict, leaked reasoning was once stored as a briefing."""
+        rows = self.conn.execute(
+            "SELECT day, text FROM digests WHERE status IS NULL AND path != 'template_fallback'"
+        ).fetchall()
+        for row in rows:
+            if REASONING_RE.search(row["text"]):
+                self.conn.execute(
+                    "UPDATE digests SET status = 'rejected' WHERE day = ?", (row["day"],)
+                )
 
     def close(self) -> None:
         self.conn.close()
@@ -210,30 +262,60 @@ class Store:
         return updated
 
     def insert_findings(self, findings: Iterable[Finding]) -> InsertResult:
+        with self.conn:
+            return self._insert_findings(findings)
+
+    def replace_findings(self, day: str, findings: Sequence[Finding]) -> InsertResult:
+        """Make `findings` the complete set for one day. `inserted` counts the new ones."""
+        if any(finding.day != day for finding in findings):
+            raise ValueError(f"findings of another day passed for {day}")
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            known = {(f.rule_id, f.ip, f.subject) for f in self.findings_on_day(day)}
+            self.conn.execute("DELETE FROM findings WHERE day = ?", (day,))
+            stored = self._insert_findings(findings).inserted
+        fresh = sum(1 for f in findings if (f.rule_id, f.ip, f.subject) not in known)
+        return InsertResult(seen=stored, inserted=fresh)
+
+    def _insert_findings(self, findings: Iterable[Finding]) -> InsertResult:
         result = InsertResult()
         for finding in findings:
             result.seen += 1
             cur = self.conn.execute(
                 "INSERT OR IGNORE INTO findings"
-                " (ts, rule_id, severity, ip, username, window_from, window_to, count, detail)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " (day, ts, rule_id, severity, ip, username, window_from, window_to, count,"
+                "  detail, subject)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 finding.as_row(),
             )
             if cur.rowcount:
                 result.inserted += 1
-        self.conn.commit()
         return result
 
     def record_digest(
-        self, day: str, text: str, model: str, path: str, latency_ms: int | None, created_at: str
+        self,
+        day: str,
+        text: str,
+        model: str,
+        path: str,
+        latency_ms: int | None,
+        created_at: str,
+        status: str | None = None,
+        provider: str | None = None,
+        errors: str | None = None,
     ) -> None:
+        """Store the digest of a day. A template never replaces what a model wrote."""
+        if path == "template_fallback" and self.conn.execute(
+            "SELECT 1 FROM digests WHERE day = ? AND path != 'template_fallback'"
+            " AND IFNULL(status, 'ai') = 'ai'",
+            (day,),
+        ).fetchone():
+            return
         self.conn.execute(
-            "INSERT INTO digests (day, text, model, path, latency_ms, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT(day) DO UPDATE SET text = excluded.text, model = excluded.model,"
-            " path = excluded.path, latency_ms = excluded.latency_ms,"
-            " created_at = excluded.created_at",
-            (day, text, model, path, latency_ms, created_at),
+            "INSERT OR REPLACE INTO digests"
+            " (day, text, model, path, latency_ms, created_at, status, provider, errors)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (day, text, model, path, latency_ms, created_at, status, provider, errors),
         )
         self.conn.commit()
 
@@ -242,26 +324,68 @@ class Store:
         return row["value"] if row else default
 
     def set_state(self, key: str, value: str) -> None:
-        self.conn.execute(
-            "INSERT INTO state (key, value) VALUES (?, ?)"
-            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (key, str(value)),
-        )
-        self.conn.commit()
+        self.set_states({key: value})
+
+    def set_states(self, values: dict[str, str]) -> None:
+        """All or nothing: an offset is only meaningful together with its inode."""
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO state (key, value) VALUES (?, ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [(key, str(value)) for key, value in values.items()],
+            )
 
     def prune(self, days: int) -> dict:
-        from datetime import timedelta
+        """Delete what is older than `days` full UTC days, in one transaction.
 
-        from .util import iso, now_utc
+        Digests stay as a history of which model answered, without addresses.
+        """
+        cutoff_day = (now_utc() - timedelta(days=days)).date().isoformat()
+        # Whole days only: a day's findings are recomputed from all of its events.
+        cutoff = day_bounds(cutoff_day)[0]
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            events = self.conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,)).rowcount
+            findings = self.conn.execute(
+                "DELETE FROM findings WHERE day < ?", (cutoff_day,)
+            ).rowcount
+            if self.conn.execute("PRAGMA table_info(findings_legacy)").fetchall():
+                findings += self.conn.execute(
+                    "DELETE FROM findings_legacy WHERE ts < ?", (cutoff,)
+                ).rowcount
+            actors = self.conn.execute(
+                "DELETE FROM actors WHERE ip NOT IN"
+                " (SELECT DISTINCT ip FROM events WHERE ip IS NOT NULL)"
+            ).rowcount
+            masked = self._mask_old_digests(cutoff_day)
+            # The dashboard still shows how much was ever captured.
+            self.conn.execute(
+                "INSERT INTO state (key, value) VALUES ('pruned_events_total', ?)"
+                " ON CONFLICT(key) DO UPDATE"
+                " SET value = CAST(value AS INTEGER) + excluded.value",
+                (str(events),),
+            )
+        return {
+            "cutoff": cutoff,
+            "events": events,
+            "findings": findings,
+            "actors": actors,
+            "digests_masked": masked,
+        }
 
-        cutoff = iso(now_utc() - timedelta(days=days))
-        events = self.conn.execute("DELETE FROM events WHERE ts < ?", (cutoff,)).rowcount
-        findings = self.conn.execute("DELETE FROM findings WHERE ts < ?", (cutoff,)).rowcount
-        actors = self.conn.execute(
-            "DELETE FROM actors WHERE ip NOT IN (SELECT DISTINCT ip FROM events WHERE ip IS NOT NULL)"
-        ).rowcount
-        self.conn.commit()
-        return {"cutoff": cutoff, "events": events, "findings": findings, "actors": actors}
+    def _mask_old_digests(self, before_day: str) -> int:
+        masked = 0
+        rows = self.conn.execute(
+            "SELECT day, text, errors FROM digests WHERE day < ?", (before_day,)
+        ).fetchall()
+        for row in rows:
+            text = mask_text(row["text"])
+            if text != row["text"] or row["errors"] is not None:
+                self.conn.execute(
+                    "UPDATE digests SET text = ?, errors = NULL WHERE day = ?", (text, row["day"])
+                )
+                masked += 1
+        return masked
 
     # ---------- reads ----------
 
@@ -325,12 +449,15 @@ class Store:
         return int(row["n"])
 
     def accepted_countries_before(self, before: str) -> set[str]:
+        kinds = sorted(ACCEPTED_KINDS)
+        marks = ", ".join("?" for _ in kinds)
+        # EXISTS stops at the first hit; a honeypot has thousands of logins per IP.
         rows = self.conn.execute(
-            "SELECT DISTINCT a.country AS country FROM events e"
-            " JOIN actors a ON a.ip = e.ip"
-            " WHERE e.kind IN ('accepted_password', 'accepted_publickey')"
-            "   AND e.ts < ? AND a.country IS NOT NULL",
-            (before,),
+            "SELECT DISTINCT a.country AS country FROM actors a"
+            " WHERE a.country IS NOT NULL AND EXISTS ("
+            "   SELECT 1 FROM events e WHERE e.ip = a.ip AND e.ts < ?"
+            f"  AND e.kind IN ({marks}))",
+            (before, *kinds),
         ).fetchall()
         return {row["country"] for row in rows}
 
@@ -342,9 +469,9 @@ class Store:
         ).fetchall()
         return {row["key_fp"] for row in rows}
 
-    def findings_between(self, start: str, end: str) -> list[Finding]:
+    def findings_on_day(self, day: str) -> list[Finding]:
         rows = self.conn.execute(
-            "SELECT * FROM findings WHERE ts >= ? AND ts < ? ORDER BY ts, id", (start, end)
+            "SELECT * FROM findings WHERE day = ? ORDER BY ts, id", (day,)
         ).fetchall()
         return [
             Finding(
@@ -357,6 +484,7 @@ class Store:
                 username=row["username"],
                 count=row["count"],
                 detail=row["detail"] or "",
+                subject=row["subject"],
             )
             for row in rows
         ]
@@ -365,6 +493,24 @@ class Store:
         return self.conn.execute(
             "SELECT * FROM digests ORDER BY day DESC LIMIT 1"
         ).fetchone()
+
+    def fallback_streak(self, day: str | None = None) -> tuple[int, str | None]:
+        """(template digests in a row up to `day`, day of the last AI digest before them).
+
+        Runs with --no-model are skipped: nobody asked a model on those days.
+        """
+        streak = 0
+        rows = self.conn.execute(
+            "SELECT day, path, status FROM digests WHERE day <= ? ORDER BY day DESC",
+            (day or "9999",),
+        )
+        for row in rows:
+            if row["status"] == "disabled":
+                continue
+            if row["path"] != "template_fallback" and row["status"] in (None, "ai"):
+                return streak, row["day"]
+            streak += 1
+        return streak, None
 
     def stats(self) -> dict:
         totals = self.conn.execute(
@@ -409,9 +555,12 @@ class Store:
             "db_bytes": page_count * page_size,
         }
 
-    def days_with_events(self) -> list[str]:
+    def days_with_events(self, since: str = "", until: str = "9999") -> list[str]:
+        """UTC days that have events, from day `since` up to and including day `until`."""
         rows = self.conn.execute(
-            "SELECT DISTINCT substr(ts, 1, 10) AS day FROM events ORDER BY day"
+            "SELECT DISTINCT substr(ts, 1, 10) AS day FROM events"
+            " WHERE ts >= ? AND ts < ? ORDER BY day",
+            (since, until + "U"),  # "U" sorts right after the "T" of a timestamp
         ).fetchall()
         return [row["day"] for row in rows]
 

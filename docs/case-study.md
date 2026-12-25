@@ -29,8 +29,8 @@ attackers ──▶│  Sensor VM (Oracle Always Free, isolated network)   │
              │  Cowrie honeypot  ──cowrie.json──▶  LogKompass       │
              │  (fake shell)                      collect (15 min)  │
              │                                        │             │
-             │  real admin SSH :62222                 ▼             │
-             │  (attackers never see it)          SQLite ──▶ daily  │
+             │  real admin SSH, high port             ▼             │
+             │  (separate from the trap)          SQLite ──▶ daily  │
              │                                    aggregate + GeoIP │
              │                                        │             │
              └────────────────────────────────────────┼────────────┘
@@ -42,28 +42,31 @@ attackers ──▶│  Sensor VM (Oracle Always Free, isolated network)   │
 
 - **Cowrie** answers port 22 with an emulated shell; attackers "log in" and run
   commands, but never touch a real system. Real admin SSH lives on a separate high
-  port, on a separate cloud network — the trap can't endanger anything.
+  port, and the whole VM sits in its own cloud network, apart from my other machines, so
+  a break-out would land on a disposable server.
 - **LogKompass** ingests Cowrie's events every 15 minutes, capturing the usernames,
   **passwords**, and **commands** attackers use, and enriches each source IP with
   country and network (GeoIP).
-- A **resilient multi-model LLM chain** turns the day's aggregate into five plain
-  lines. Detection is pure Python with tests; the model only writes prose, and its
-  output is validated — a model that leaks its reasoning or invents an IP is skipped
-  to the next one, and a deterministic template is the final safety net.
-- A **GitHub Actions** job refreshes the public dashboard every 6 hours, reaching the
-  sensor through a **dedicated key locked to a single read-only command** — the
-  honeypot holds no credentials of its own.
+- A **chain of free LLMs** turns the day's aggregate into five plain lines. Detection
+  is pure Python with tests; the model only writes prose, and its output is checked. A
+  model that leaks its reasoning or names an IP the data does not contain is skipped to
+  the next one, and a deterministic template is the final safety net. A stricter check
+  for dates, counts and severities is written and tested, see the status note below.
+- A **GitHub Actions** job rebuilds the public dashboard every 6 hours, reaching the
+  sensor through a **dedicated key locked to a single read-only command**, so the
+  honeypot needs no GitHub credentials.
 
 ## Results (first ~3 days)
 
-The premise held immediately: the first real attacker arrived within minutes.
+The premise held on the first evening: 1,858 events from 12 addresses in a little over two
+hours of data.
 
 | | |
 |---|---|
 | **Events captured** | **~39,700** |
 | **Distinct attacker IPs** | **309** |
 | **Commands run in the fake shell** | **~10,500** |
-| **Time-to-first-attack** | minutes |
+| **First evening (about 2 hours)** | 1,858 events, 12 IPs |
 
 **What the data shows**
 
@@ -71,31 +74,59 @@ The premise held immediately: the first real attacker arrived within minutes.
   (`109.160.32.x`, ASN *TechTies Inc.*), each hitting the sensor thousands of times —
   the signature of a single automated campaign spread across a subnet. Other volume
   came from the US and the Philippines.
-- **Credential stuffing from a dictionary.** The most-tried logins were classic
-  defaults — `support/support`, `root/123456`, `admin/admin`, `root/111111` — the
-  same lists baked into IoT/Linux botnet malware.
-- **Automated infection attempts.** Once "inside", attackers ran reconnaissance
-  (`uname -s -v -n -r -m`), manipulated `PATH`, and wrote and executed shell scripts
-  to stage a next-stage payload — exactly the behaviour of a self-propagating worm.
-- **A real anomaly, surfaced automatically.** Once a baseline built up, the briefing
-  flagged the *first successful login from a new country* as high-severity — the kind
-  of signal that matters on a real server.
+- **Password guessing from a list.** The most-tried logins were classic
+  defaults: `support/support`, `root/123456`, `admin/admin`, `root/111111`.
+- **Automated probing.** Once "inside", attackers ran reconnaissance
+  (`uname -s -v -n -r -m`), set `PATH`, and wrote and ran a tiny script that only prints
+  a marker. That looks like a test whether the machine really executes files.
+- **An alarm that cried wolf.** The high-severity alert *first successful login from a new
+  country* looked like a real signal. It was not: the rule ignored earlier honeypot logins,
+  so it kept calling known countries new, and Cowrie lets attackers in on purpose.
 
 ## Engineering highlights
 
 - **Cloud + networking:** provisioned an isolated VM, opened only the ports needed,
   moved admin SSH off 22 with an `iptables` redirect, and hardened the host.
-- **Test-driven ingestion:** the new Cowrie collector and its data-model changes were
-  written test-first, with an additive database migration.
-- **Robust LLM use:** treated the model as untrusted — validated, grounded output
-  with a multi-model fallback chain and a deterministic template, after observing a
-  real reasoning-leak failure in production and fixing it.
+- **Tested ingestion:** the new Cowrie collector and its data-model changes came with
+  tests in the same commit and an additive database migration.
+- **Untrusted LLM output:** checked before it is sent, with a multi-model fallback
+  chain and a deterministic template, after a real reasoning leak in production.
 - **Threat intel:** GeoIP enrichment (country + ASN) turns raw IPs into "who and
   where."
 - **Security-conscious automation:** the CI refresh uses a throwaway key restricted
-  to one forced command, so a public-facing honeypot never holds push credentials.
-- **Shipped and self-maintaining:** live dashboard on GitHub Pages, data refreshed on
-  a schedule, daily briefing to Telegram — zero ongoing effort.
+  to one forced command, so the public-facing honeypot needs no push credentials.
+- **Shipped:** dashboard on GitHub Pages, data refreshed on a schedule, daily briefing
+  to Telegram.
+
+## What went wrong: 68 days without AI
+
+From 17 October to 23 December 2026 no model wrote a usable briefing. On 67 of these 68
+days in a row the template stood in, and the one model answer, for 18 October, was leaked
+reasoning. From 20 to 30 October every model refused the prompt with HTTP 400, because duplicate
+findings had made it too large. That was fixed on 31 October, and then the chain failed for
+three other reasons at once, day after day:
+
+- The first model was no longer available (HTTP 404).
+- Two models were rate-limited every morning (HTTP 429).
+- The last one returned an empty answer, apart from one timeout. In a test on 25 December
+  it spent its whole limit of 700 tokens on thinking. With thinking switched off, the same
+  model wrote a valid briefing in about a second.
+
+The second failure went unnoticed until late December, because the pipeline hid it well:
+
+- The message blamed "failed validation" even when no model had answered at all.
+- The real errors were only printed to the server's journal, not stored with the digest.
+- The dashboard removed the fallback notice and kept the heading "Latest AI briefing"
+  with a hard-coded model name.
+
+The fallback did its job, the reporting around it did not. The dashboard now names who wrote
+the briefing and when a model last did. The new code also stores every attempt with its
+outcome, warns the owner from the second template day in a row and lets the health check
+fail. A silent fallback is an outage without an alarm.
+
+**Status, 25 December 2026:** the dashboard part is live. The sensor still runs the old
+code, so the working model settings, the warnings, the stricter output check and the
+corrected country alert start with its next update.
 
 ## Stack
 

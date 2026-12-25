@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import islice
 
 from ..models import Event
 from ..parse import parse_line
@@ -23,32 +26,44 @@ class JournalBatch:
     skipped: int = 0
 
 
-def build_command(
-    unit: str | list[str], cursor: str | None, max_lines: int
-) -> list[str]:
+def build_command(unit: str | list[str], cursor: str | None) -> list[str]:
     """journalctl accepts repeated -u, so one command covers ssh and sshd.
 
     Debian family names the unit ssh.service, RHEL family sshd.service. Passing
     both means the same config file works on Ubuntu and Oracle Linux; a unit
     that does not exist contributes no records rather than failing.
+
+    No -n here: it returns the newest N entries, so after a longer pause the oldest
+    ones would be skipped for good. The reader stops after max_lines instead.
     """
     units = [unit] if isinstance(unit, str) else list(unit)
     cmd = ["journalctl"]
     for name in units:
         cmd += ["-u", name]
-    cmd += ["-o", "json", "--no-pager", "-n", str(max_lines)]
+    cmd += ["-o", "json", "--no-pager"]
     if cursor:
         cmd += ["--after-cursor", cursor]
     return cmd
 
 
-def default_runner(cmd: list[str]) -> str:
-    completed = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
-    if completed.returncode != 0:
-        raise RuntimeError(
-            f"journalctl failed ({completed.returncode}): {completed.stderr.strip()[:200]}"
+def default_runner(cmd: list[str]) -> Iterator[str]:
+    """Stream stdout line by line. Closing the generator early stops the process."""
+    with tempfile.TemporaryFile() as errors:  # a pipe nobody reads could block it
+        process = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=errors, text=True, encoding="utf-8", errors="replace"
         )
-    return completed.stdout
+        assert process.stdout is not None
+        try:
+            yield from process.stdout
+            code = process.wait()
+        finally:
+            process.kill()
+            process.stdout.close()
+            process.wait()
+        if code != 0:
+            errors.seek(0)
+            message = errors.read(200).decode("utf-8", "replace").strip()
+            raise RuntimeError(f"journalctl failed ({code}): {message}")
 
 
 def record_timestamp(record: dict) -> str | None:
@@ -61,9 +76,11 @@ def record_timestamp(record: dict) -> str | None:
     return None
 
 
-def events_from_json(text: str, host_default: str = "localhost") -> JournalBatch:
+def events_from_json(
+    text: str | Iterable[str], host_default: str = "localhost"
+) -> JournalBatch:
     batch = JournalBatch()
-    for line in text.splitlines():
+    for line in text.splitlines() if isinstance(text, str) else text:
         line = line.strip()
         if not line:
             continue
@@ -72,6 +89,12 @@ def events_from_json(text: str, host_default: str = "localhost") -> JournalBatch
         except json.JSONDecodeError:
             batch.skipped += 1
             continue
+        if not isinstance(record, dict):
+            batch.skipped += 1
+            continue
+        # Also for records skipped below, or the same ones come back every run.
+        if record.get("__CURSOR"):
+            batch.cursor = record["__CURSOR"]
         message = record.get("MESSAGE")
         if isinstance(message, list):  # journald returns byte arrays for odd payloads
             message = "".join(chr(c) for c in message if isinstance(c, int))
@@ -81,8 +104,6 @@ def events_from_json(text: str, host_default: str = "localhost") -> JournalBatch
             continue
         host = record.get("_HOSTNAME") or host_default
         batch.events.append(parse_line(str(message), ts, host))
-        if record.get("__CURSOR"):
-            batch.cursor = record["__CURSOR"]
     return batch
 
 
@@ -94,5 +115,10 @@ def read_journal(
     host: str = "localhost",
 ) -> JournalBatch:
     run = runner or default_runner
-    output = run(build_command(unit, cursor, max_lines))
-    return events_from_json(output, host_default=host)
+    output = run(build_command(unit, cursor))
+    lines = iter(output.splitlines() if isinstance(output, str) else output)
+    try:
+        return events_from_json(islice(lines, max_lines), host_default=host)
+    finally:
+        if hasattr(lines, "close"):
+            lines.close()

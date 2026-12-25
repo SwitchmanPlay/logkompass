@@ -7,7 +7,7 @@
 ## Why (intent)
 
 LogKompass is a well-built SSH auth-log triage pipeline, but it is starved of
-signal: the monitored box runs SSH on port 2242 with port 22 closed, so it
+signal: the monitored box runs SSH on a high port with port 22 closed, so it
 collects ~1 benign scanner event/day and never sees the credential-stuffing
 flood its own README describes. The daily briefings are therefore empty and the
 project "doesn't make sense."
@@ -38,7 +38,7 @@ separate specs, both built on the dataset Phase 1 produces.
 - No web dashboard/frontend (Phase 3).
 - No data-analysis write-up/charts (Phase 2).
 - No multi-sensor fleet or central aggregation.
-- No changes to the existing admin box (92.5.164.90) beyond leaving it alone.
+- No changes to the existing admin box beyond leaving it alone.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ separate specs, both built on the dataset Phase 1 produces.
                       ├─ digest → Telegram          [existing]
                       └─ SQLite = the dataset  → feeds Phases 2 & 3
 
-  ADMIN BOX (existing, 92.5.164.90) — untouched, SSH stays on :2242
+  ADMIN BOX (existing) — untouched
 ```
 
 LogKompass runs **on the sensor** (mirrors the current deployment model:

@@ -4,8 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>LogKompass — SSH Honeypot</title>
-<meta name="description" content="Live findings from an SSH honeypot: what attackers try, and the credentials and commands they use." />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<meta name="description" content="Findings from an SSH honeypot: what attackers try, and the credentials and commands they use." />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <style>
   :root{
     --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --ink:#e6edf3; --muted:#8b949e;
@@ -21,6 +21,8 @@
     color:var(--good);background:rgba(63,185,80,.12);border:1px solid rgba(63,185,80,.35);
     padding:4px 10px;border-radius:999px}
   .dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
+  .badge.old{color:var(--muted);background:var(--panel2);border-color:var(--line)}
+  .badge.old .dot{background:var(--muted);box-shadow:none}
   h1{font-size:30px;margin:14px 0 4px;letter-spacing:-.02em}
   .sub{color:var(--muted);max-width:64ch}
   .sub code{font-family:var(--mono);color:var(--ink);background:var(--panel2);padding:1px 6px;border-radius:5px;font-size:.9em}
@@ -29,11 +31,17 @@
   .tile .n{font-size:30px;font-weight:700;font-family:var(--mono);letter-spacing:-.02em}
   .tile .l{color:var(--muted);font-size:13px;margin-top:2px}
   .tile.alt .n{color:var(--accent2);font-size:20px;word-break:break-all}
+  .tile.alt.plain .n{color:var(--ink)}
   h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
     margin:34px 0 12px;font-weight:600}
   .brief{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
     border-left:3px solid var(--accent);border-radius:12px;padding:18px 20px;font-family:var(--mono);
     font-size:14.5px;white-space:pre-wrap}
+  .label{display:inline-block;font-family:var(--mono);font-size:12px;padding:3px 9px;margin:0 0 10px;
+    border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--warn)}
+  .label.ai{color:var(--good)}
+  .notice{border:1px solid rgba(227,179,65,.4);background:rgba(227,179,65,.08);color:var(--warn);
+    border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:14px}
   .brief .meta{color:var(--muted);font-size:12px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   @media(max-width:760px){.grid2{grid-template-columns:1fr}}
@@ -48,15 +56,16 @@
 <body>
 <div class="wrap">
   <header>
-    <span class="badge"><span class="dot"></span> LIVE SENSOR</span>
+    <span class="badge old" id="badge"><span class="dot"></span> <span id="badge-text">SENSOR DATA</span></span>
     <h1>LogKompass — SSH Honeypot</h1>
     <p class="sub">A disposable server answers SSH on <code>port&nbsp;22</code> with a
       <a href="https://github.com/cowrie/cowrie">Cowrie</a> honeypot. Every login attempt,
-      password and command is captured, summarised by an LLM, and shown here.
-      Real admin access lives elsewhere. <a href="honeypot.md">How it works →</a></p>
+      password and command is captured and shown here, with a five-line daily briefing. An LLM
+      writes it when its answer passes a fact check, a fixed template does when not.
+      Real admin access lives elsewhere. <a href="https://github.com/SwitchmanPlay/logkompass/blob/master/docs/honeypot.md">How it works →</a></p>
   </header>
 
-  <div id="app"><p class="sub">Loading live data…</p></div>
+  <div id="app"><p class="sub">Loading data…</p></div>
 
   <footer>
     Built with <a href="https://github.com/SwitchmanPlay/logkompass">LogKompass</a> ·
@@ -67,7 +76,8 @@
 
 <script>
 const N = n => (n ?? 0).toLocaleString();
-const el = (t, c, h) => { const e = document.createElement(t); if(c) e.className=c; if(h!=null) e.innerHTML=h; return e; };
+// Text only: usernames, passwords and commands on this page are written by attackers.
+const el = (t, c, text) => { const e = document.createElement(t); if(c) e.className=c; if(text!=null) e.textContent=text; return e; };
 if(window.Chart){
   Chart.defaults.color = '#8b949e';
   Chart.defaults.font.family = "ui-monospace,Menlo,Consolas,monospace";
@@ -89,31 +99,65 @@ function vbar(ctx, labels, values, color){
       scales:{ x:{grid:{display:false}}, y:{grid:{color:'#2a3038'},ticks:{precision:0}} } } });
 }
 
+// Exports from before the structured format only have the message text.
+function digestOf(d){
+  const g = d.latest_digest;
+  if(!g || g.status) return g;
+  const rows = (g.text||'').split('\n').map(l=>l.trim()).filter(Boolean).slice(1);
+  const footer = rows.find(l=>l.startsWith('model:')) || '';
+  const m = footer.match(/^model: (.+) via (.+), [\d.]+ s$/);
+  return { ...g, status: m ? 'ai' : 'template', model: m?.[1], provider: m?.[2], reason: 'not recorded',
+    lines: rows.filter(l => l !== footer && !/^\[.*\]$/.test(l)) };
+}
+const day = iso => (iso||'').slice(0,10);
+// Age of the newest event, not of the export: a stuck collector still exports every 6 hours.
+function newestData(d){
+  const hour = (d.by_hour||[]).map(r=>r.hour).sort().pop();
+  return d.period?.to || (hour ? hour+':00:00Z' : d.exported_at || d.latest_digest?.created_at);
+}
+function showAge(d){
+  const at = newestData(d);
+  const live = at && Date.now() - new Date(at).getTime() < 24*3600*1000;
+  document.getElementById('badge').className = live ? 'badge' : 'badge old';
+  document.getElementById('badge-text').textContent = live ? 'LIVE SENSOR' : 'SNAPSHOT ' + (day(at) || 'of unknown age');
+  document.getElementById('updated').textContent = at ? 'newest event ' + at : '';
+}
+
 fetch('findings/stats.json').then(r=>r.json()).then(d=>{
-  const app = document.getElementById('app'); app.innerHTML='';
+  showAge(d);
+  const app = document.getElementById('app'); app.replaceChildren();
   const kinds = Object.fromEntries((d.by_kind||[]).map(r=>[r.kind, r.n]));
   const commands = (d.by_kind||[]).find(r=>r.kind==='cowrie_command')?.n || 0;
   const topip = (d.top_ips||[])[0] || {};
+  const latest = digestOf(d);
+  const lastAi = d.last_ai_digest || (latest?.status==='ai' ? latest : null);
+  const span = d.period?.from ? ', '+day(d.period.from)+' to '+day(d.period.to) : '';
+  const allTime = d.totals?.events_all_time > d.totals?.events ? ' ('+N(d.totals.events_all_time)+' since the start)' : '';
 
   // Tiles
   const tiles = el('div','tiles');
-  const tile=(n,l,alt)=>{const t=el('div','tile'+(alt?' alt':''));t.append(el('div','n',n),el('div','l',l));return t;};
+  const tile=(n,l,alt)=>{const t=el('div','tile'+(alt?' '+alt:''));t.append(el('div','n',n),el('div','l',l));return t;};
   tiles.append(
-    tile(N(d.totals?.events), 'events captured'),
+    tile(N(d.totals?.events), 'events captured'+span+allTime),
     tile(N(d.totals?.distinct_ips), 'distinct attacker IPs'),
     tile(N(commands), 'commands run in the trap'),
-    tile((topip.ip||'—'), 'loudest attacker'+(topip.country?' · '+topip.country+(topip.as_org?' · '+topip.as_org:''):''), true),
+    tile((topip.ip||'—'), 'loudest attacker'+(topip.country?' · '+topip.country+(topip.as_org?' · '+topip.as_org:''):''), 'alt'),
+    tile(lastAi?.day || 'none on record', (d.ai_history_complete ? 'last AI briefing' : 'last known AI briefing')+(lastAi?.model?' · '+lastAi.model:''), 'alt plain'),
   );
   app.append(tiles);
 
   // Briefing
-  if(d.latest_digest?.text){
-    app.append(el('h2',null,'Latest AI briefing'));
-    const body = d.latest_digest.text.split('\n')
-      .filter(l => !/^\[.*\]$/.test(l.trim()) && !l.trim().startsWith('model:'))
-      .join('\n').trim();
-    const b = el('div','brief', body.replace(/</g,'&lt;'));
-    if(d.latest_digest.created_at) b.append(el('div','meta','generated '+d.latest_digest.created_at+' · nemotron-3-ultra via OpenRouter'));
+  if(latest){
+    const ai = latest.status==='ai';
+    app.append(el('h2',null,'Latest briefing'));
+    if(d.fallback_streak>=2) app.append(el('div','notice','No AI briefing for '+d.fallback_streak+' days. The fixed template has been standing in.'));
+    const reason = latest.reason==='not recorded' ? 'reason not recorded' : latest.reason;
+    app.append(el('div','label'+(ai?' ai':''), ai
+      ? 'AI ('+latest.model+' via '+latest.provider+')'
+      : 'Fixed template, no AI'+(reason?' · '+reason:'')));
+    const b = el('div','brief');
+    b.append(el('div',null,(latest.lines||[]).join('\n')));
+    b.append(el('div','meta','for '+latest.day+', generated '+latest.created_at));
     app.append(b);
   }
 
@@ -141,10 +185,8 @@ fetch('findings/stats.json').then(r=>r.json()).then(d=>{
         c.append(img); g.append(c); });
   }
   app.append(g);
-
-  document.getElementById('updated').textContent = d.latest_digest?.created_at ? ('last briefing '+d.latest_digest.created_at) : '';
 }).catch(e=>{
-  document.getElementById('app').innerHTML = '<div class="err">Could not load findings/stats.json — '+e+'</div>';
+  document.getElementById('app').replaceChildren(el('div','err','Could not load findings/stats.json — '+e));
 });
 </script>
 </body>

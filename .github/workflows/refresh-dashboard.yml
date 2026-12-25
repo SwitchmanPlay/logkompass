@@ -1,68 +1,103 @@
 name: Refresh honeypot dashboard
 
-# Pulls a fresh stats snapshot from the sensor, regenerates the charts, and
-# commits them so the GitHub Pages dashboard stays current. The sensor holds no
-# git credentials — the SSH key lives only in the SENSOR_SSH_KEY repo secret.
+# Pulls a fresh stats snapshot from the sensor, builds the site from it and deploys
+# that to GitHub Pages. Nothing is committed. The sensor holds no git credentials, and
+# its address, port, user and SSH key exist only as repository secrets.
+#
+# Needs: Settings > Pages > Source set to "GitHub Actions".
 
 on:
   schedule:
     - cron: "0 */6 * * *"   # every 6 hours
   workflow_dispatch: {}       # and on demand from the Actions tab
+  push:
+    branches: [master]
+    paths:
+      - "docs/**"
+      - "tools/**"
+      - ".github/workflows/refresh-dashboard.yml"
 
 concurrency:
   group: refresh-dashboard
   cancel-in-progress: false
 
 permissions:
-  contents: write
-
-env:
-  SENSOR_HOST: 92.5.188.26
-  SENSOR_PORT: "62222"
-  SENSOR_USER: ubuntu
+  contents: read
 
 jobs:
-  refresh:
+  build:
     runs-on: ubuntu-latest
+    env:
+      SENSOR_HOST: ${{ secrets.SENSOR_HOST }}
+      SENSOR_PORT: ${{ secrets.SENSOR_PORT }}
+      SENSOR_USER: ${{ secrets.SENSOR_USER }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check that the secrets are set
+        env:
+          SENSOR_SSH_KEY: ${{ secrets.SENSOR_SSH_KEY }}
+        run: |
+          missing=""
+          for name in SENSOR_HOST SENSOR_PORT SENSOR_USER SENSOR_SSH_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
 
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Install charting deps
         run: pip install --quiet matplotlib
 
-      - name: Configure SSH key
+      - name: Export fresh stats from the sensor
+        # The CI key is locked to a forced command on the sensor, so any connection
+        # just prints the attack-stats JSON. No command or stdin is sent.
         env:
           SENSOR_SSH_KEY: ${{ secrets.SENSOR_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "$SENSOR_SSH_KEY" > ~/.ssh/sensor
-          chmod 600 ~/.ssh/sensor
-
-      - name: Export fresh stats from the sensor
-        # The CI key is locked to a forced command on the sensor
-        # (/usr/local/bin/logkompass-ci-export), so any connection just prints
-        # the attack-stats JSON — no command or stdin is sent.
-        run: |
-          ssh -i ~/.ssh/sensor -p "$SENSOR_PORT" \
+          (umask 077; printf '%s\n' "$SENSOR_SSH_KEY" > ~/.ssh/sensor)
+          ssh -i ~/.ssh/sensor -p "$SENSOR_PORT" -n \
             -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
-            "$SENSOR_USER@$SENSOR_HOST" > docs/findings/stats.json
-          python -c "import json;d=json.load(open('docs/findings/stats.json'));print('events', d['totals']['events'])"
+            "$SENSOR_USER@$SENSOR_HOST" > "$RUNNER_TEMP/raw.json"
 
-      - name: Regenerate charts
-        run: python tools/make_charts.py
+      - name: Build the site
+        # Also redacts SENSOR_HOST, in case an attacker typed it into a command.
+        run: python tools/build_site.py --input "$RUNNER_TEMP/raw.json" --out _site
 
-      - name: Commit if changed
-        run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/findings/stats.json docs/findings/*.png
-          if git diff --cached --quiet; then
-            echo "No dashboard changes."
-          else
-            git commit -m "chore(dashboard): refresh honeypot data [skip ci]"
-            git push
-          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+  keep-schedule-alive:
+    # GitHub switches schedules off after 60 days without repository activity, and this
+    # workflow no longer commits. Re-enabling itself is best effort: if GitHub ever stops
+    # counting it, the page falls back to a SNAPSHOT badge and the run has to be
+    # enabled by hand in the Actions tab.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/refresh-dashboard.yml/enable"

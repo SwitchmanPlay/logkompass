@@ -1,0 +1,11 @@
+[Unit]
+Description=Enforce the LogKompass retention window every day
+
+[Timer]
+# Well after the digest, which still reads yesterday's events.
+OnCalendar=*-*-* 08:30:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

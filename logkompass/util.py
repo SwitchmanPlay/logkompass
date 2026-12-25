@@ -10,6 +10,15 @@ from datetime import UTC, datetime, timedelta
 UTC = UTC
 
 IPV4_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+# A model that leaked its reasoning or restated the task. A clean briefing has none of these.
+REASONING_RE = re.compile(
+    r"(here'?s a thinking|thinking process|the user wants|(i|we) need to (write|output)|"
+    r"i'?ll write|i will write|let me (analyze|think|write|start)|as an ai|"
+    r"chain of thought|analyz(e|ing) the (json|request|data|input)|the json summary|"
+    r"to summar(ize|ise)|\bstep \d\b|based on the (json|provided|input)|"
+    r"i'?m going to|i should (write|start|note))",
+    re.IGNORECASE,
+)
 
 
 def now_utc() -> datetime:
@@ -59,6 +68,21 @@ def parse_duration(spec: str) -> timedelta:
     if unit == "d":
         return timedelta(days=amount)
     raise ValueError(f"unsupported duration unit: {spec}")
+
+
+def safe_name(value: str) -> str:
+    """An attacker picks the username, so it could be a sentence aimed at the model."""
+    if re.fullmatch(r"[A-Za-z0-9._@+-]{1,32}", value):
+        return value
+    return f"<odd name, {len(value)} chars>"
+
+
+def safe_text(value: str | None, limit: int = 64) -> str | None:
+    """One short printable line, for names registered by third parties (as_org)."""
+    if value is None:
+        return None
+    printable = "".join(c if c.isprintable() else " " for c in value)
+    return " ".join(printable.split())[:limit]
 
 
 def is_ip(value: str | None) -> bool:

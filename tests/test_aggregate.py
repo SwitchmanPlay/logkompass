@@ -104,7 +104,7 @@ def test_mask_hides_the_last_octet_everywhere():
     assert aggregate["privacy"]["ips_masked"] is True
 
 
-def _finding(rule_id, severity, ip, count, minute):
+def _finding(rule_id, severity, ip, count, minute, subject=""):
     return Finding(
         rule_id=rule_id,
         severity=severity,
@@ -113,6 +113,7 @@ def _finding(rule_id, severity, ip, count, minute):
         window_to=f"2026-09-20T10:{minute:02d}:00Z",
         ip=ip,
         count=count,
+        subject=subject,
     )
 
 
@@ -126,7 +127,10 @@ def test_findings_are_capped_with_a_per_rule_summary():
     ]
     bursts = [_finding("R01_burst", "medium", f"10.1.0.{n}", 20 + n, n) for n in range(30)]
     # one noisy high rule from a single IP, plus a rarer high rule
-    repeats = [_finding("R04_success_after_failures", "high", "203.0.113.9", 50, n) for n in range(40)]
+    repeats = [
+        _finding("R04_success_after_failures", "high", "203.0.113.9", 50, n, subject=f"user{n}")
+        for n in range(40)
+    ]
     rare = [_finding("R05_new_country_success", "high", "198.51.100.7", 1, 59)]
     store.insert_findings(noise + bursts + repeats + rare)
 

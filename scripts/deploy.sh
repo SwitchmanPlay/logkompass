@@ -55,6 +55,7 @@ install -m 644 "$APP_DIR/systemd/"logkompass-*.service "$APP_DIR/systemd/"logkom
 systemctl daemon-reload
 systemctl enable --now logkompass-collect.timer
 systemctl enable --now logkompass-digest.timer
+systemctl enable --now logkompass-prune.timer
 
 log "probe"
 sudo -u logkompass "$APP_DIR/.venv/bin/logkompass" --config "$ETC_DIR/config.toml" probe --skip-model || true

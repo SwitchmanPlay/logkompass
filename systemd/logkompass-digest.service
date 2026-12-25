@@ -11,7 +11,8 @@ EnvironmentFile=-/etc/logkompass/env
 WorkingDirectory=/opt/logkompass
 # Yesterday, because the day has to be finished before it can be summarised.
 ExecStart=/bin/sh -c '/opt/logkompass/.venv/bin/logkompass --config /etc/logkompass/config.toml digest --day $(date -u -d yesterday +%%F) --notify telegram'
-TimeoutStartSec=600
+# Timeouts are per read, so a slow provider can take minutes, and there are several.
+TimeoutStartSec=1800
 
 NoNewPrivileges=true
 PrivateTmp=true

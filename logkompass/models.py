@@ -86,9 +86,17 @@ class Finding:
     username: str | None = None
     count: int | None = None
     detail: str = ""
+    # Tells two findings of one rule and IP apart: R04 account, R06 key fingerprint.
+    subject: str = ""
+
+    @property
+    def day(self) -> str:
+        """UTC day the finding belongs to. The rules stamp it with their last event."""
+        return self.ts[:10]
 
     def as_row(self) -> tuple:
         return (
+            self.day,
             self.ts,
             self.rule_id,
             self.severity,
@@ -98,6 +106,7 @@ class Finding:
             self.window_to,
             self.count,
             self.detail,
+            self.subject,
         )
 
     def to_dict(self) -> dict:

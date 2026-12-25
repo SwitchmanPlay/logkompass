@@ -56,26 +56,41 @@ temperature = 0.0
 extra_body = { chat_template_kwargs = { enable_thinking = false } }
 
 # 2+) free hosted chain. Free OpenRouter models come and go, rate-limit, and some
-#     "reasoning" models leak their thoughts, so list several: the chain tries each
-#     once (no quick retry — that triggers 429) and skips any that errors or whose
-#     output fails validation, before the deterministic template. Re-check which
-#     free models work with tools/model_check.py.
+#     leak their thoughts, so list several: the chain tries each once (no quick retry,
+#     that triggers 429) and skips any that errors or whose output fails validation,
+#     before the deterministic template. Ordered by what answered on 2026-12-25. Check with
+#     tools/model_check.py --list --config <this file>; `logkompass probe` does it too.
+# Thinks by default, and thinking counts against max_tokens: with 700 it used them all up
+# and returned nothing. Five lines need no reasoning, so it is off.
 [[llm.providers]]
-name = "openrouter-laguna"
+name = "openrouter-nemotron-nano"
 base_url = "https://openrouter.ai/api/v1"
-model = "poolside/laguna-s-2.1:free"
+model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
 api_key = "env:OPENROUTER_API_KEY"
-timeout_seconds = 45
-max_tokens = 700
+timeout_seconds = 90
+max_tokens = 1500
+temperature = 0.0
+extra_body = { reasoning = { enabled = false } }
+
+# A router that picks any free model, so it cannot be retired. The digest records the model
+# that really answered. It may pick one that always thinks, hence the higher limit.
+[[llm.providers]]
+name = "openrouter-any-free"
+base_url = "https://openrouter.ai/api/v1"
+model = "openrouter/free"
+api_key = "env:OPENROUTER_API_KEY"
+timeout_seconds = 90
+max_tokens = 4000
 temperature = 0.0
 
+# Good models, but their shared free pool is often rate-limited (HTTP 429).
 [[llm.providers]]
 name = "openrouter-gemma31"
 base_url = "https://openrouter.ai/api/v1"
 model = "google/gemma-4-31b-it:free"
 api_key = "env:OPENROUTER_API_KEY"
-timeout_seconds = 45
-max_tokens = 700
+timeout_seconds = 90
+max_tokens = 1500
 temperature = 0.0
 
 [[llm.providers]]
@@ -83,17 +98,8 @@ name = "openrouter-gemma26"
 base_url = "https://openrouter.ai/api/v1"
 model = "google/gemma-4-26b-a4b-it:free"
 api_key = "env:OPENROUTER_API_KEY"
-timeout_seconds = 45
-max_tokens = 700
-temperature = 0.0
-
-[[llm.providers]]
-name = "openrouter-nemotron-nano"
-base_url = "https://openrouter.ai/api/v1"
-model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
-api_key = "env:OPENROUTER_API_KEY"
-timeout_seconds = 45
-max_tokens = 700
+timeout_seconds = 90
+max_tokens = 1500
 temperature = 0.0
 
 [notify]

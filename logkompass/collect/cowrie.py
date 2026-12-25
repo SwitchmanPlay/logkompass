@@ -4,18 +4,18 @@ Cowrie writes one JSON object per line (``output_jsonlog``). Unlike sshd, it
 captures the passwords attackers try and the commands they run once "inside",
 so those land in the Event's ``password`` and ``command`` fields.
 
-Reading mirrors :mod:`logkompass.collect.authlog`: a byte offset plus inode,
-resetting to zero when the file rotates, so a run is idempotent and resumable.
+Reading is shared with :mod:`logkompass.collect.authlog`, see
+:mod:`logkompass.collect.tail`: a run is idempotent, resumable and survives rotation.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass, field
 
 from ..models import Event
-from ..util import iso, parse_iso, sha1
+from ..util import is_ip, iso, parse_iso, sha1
+from .tail import TailResult, read_new_lines
 
 # Cowrie eventid -> (our kind). Everything else (client.version, kex,
 # direct-tcpip, …) is background noise we intentionally skip.
@@ -34,32 +34,38 @@ class CowrieBatch:
     offset: int = 0
     inode: int | None = None
     rotated: bool = False
+    lost_tail: bool = False
     skipped: int = 0
 
 
+def _text(value) -> str | None:
+    """Attackers can send lone surrogates, which SQLite refuses and would stop the run."""
+    return None if value is None else str(value).encode("utf-8", "replace").decode("utf-8")
+
+
 def _event_from_record(record: dict, line: str, host_default: str) -> Event | None:
-    kind = EVENT_KINDS.get(record.get("eventid"))
+    kind = EVENT_KINDS.get(str(record.get("eventid")))
     ip = record.get("src_ip")
     stamp = record.get("timestamp")
-    if kind is None or not ip or not stamp:
+    if kind is None or not isinstance(ip, str) or not is_ip(ip) or not stamp:
         return None
     try:
         ts = iso(parse_iso(stamp))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError, OverflowError):
         return None
     port = record.get("src_port")
     return Event(
         ts=ts,
-        host=record.get("sensor") or host_default,
+        host=_text(record.get("sensor")) or host_default,
         kind=kind,
         raw=line,
         raw_hash=sha1(line),
-        username=record.get("username"),
+        username=_text(record.get("username")),
         ip=ip,
         port=int(port) if isinstance(port, int) else None,
         method="ssh",
-        password=record.get("password"),
-        command=record.get("input"),
+        password=_text(record.get("password")),
+        command=_text(record.get("input")),
     )
 
 
@@ -72,6 +78,9 @@ def events_from_cowrie_lines(lines: list[str], host: str = "localhost") -> Cowri
         try:
             record = json.loads(line)
         except json.JSONDecodeError:
+            batch.skipped += 1
+            continue
+        if not isinstance(record, dict):
             batch.skipped += 1
             continue
         event = _event_from_record(record, line, host)
@@ -91,18 +100,12 @@ def read_cowrie(
     reader=None,
 ) -> CowrieBatch:
     if reader is not None:
-        lines, new_offset, new_inode, rotated = reader(path, offset, inode)
+        tail = TailResult(*reader(path, offset, inode))
     else:
-        stat = os.stat(path)
-        rotated = (inode is not None and stat.st_ino != inode) or stat.st_size < offset
-        start = 0 if rotated else offset
-        with open(path, errors="replace") as handle:
-            handle.seek(start)
-            lines = handle.readlines()[:max_lines]
-            new_offset = handle.tell()
-        new_inode = stat.st_ino
-    batch = events_from_cowrie_lines(lines, host=host)
-    batch.offset = new_offset
-    batch.inode = new_inode
-    batch.rotated = rotated
+        tail = read_new_lines(path, offset, inode, max_lines)
+    batch = events_from_cowrie_lines(tail.lines, host=host)
+    batch.offset = tail.offset
+    batch.inode = tail.inode
+    batch.rotated = tail.rotated
+    batch.lost_tail = tail.lost_tail
     return batch
