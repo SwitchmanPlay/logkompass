@@ -76,6 +76,27 @@ def default_transport(url: str, payload: dict, headers: dict, timeout: float) ->
         return json.loads(response.read().decode("utf-8", "replace"))
 
 
+def fetch_openrouter_models(timeout: float = 20) -> list[dict]:
+    """The public model list. Needs no key."""
+    request = urllib.request.Request(
+        "https://openrouter.ai/api/v1/models", headers={"User-Agent": "logkompass/0.1"}
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        return json.loads(response.read().decode("utf-8", "replace"))["data"]
+
+
+def missing_openrouter_models(providers: list[Provider], listing: list[dict]) -> list[str]:
+    """Configured OpenRouter models that the public list does not know (any more)."""
+    known = {entry["id"] for entry in listing}
+    wanted = [p.model for p in providers if "openrouter.ai" in p.base_url]
+    # ":free" is a model of its own, ":nitro" and friends are only routing hints.
+    return [
+        model
+        for model in wanted
+        if model not in known and (model.endswith(":free") or model.split(":")[0] not in known)
+    ]
+
+
 def _error_message(payload) -> str | None:
     error = payload.get("error") if isinstance(payload, dict) else None
     if isinstance(error, dict):

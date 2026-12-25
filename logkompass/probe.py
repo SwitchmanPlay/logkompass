@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .config import Config
 from .digest import STREAK_WARNING_DAYS
-from .llm import LlmClient, LlmError
+from .llm import LlmClient, LlmError, fetch_openrouter_models, missing_openrouter_models
 from .store import Store
 
 
@@ -114,6 +114,19 @@ def check_model(cfg: Config, client: LlmClient | None = None) -> Check:
     return Check("model", True, detail)
 
 
+def check_model_ids(cfg: Config, fetch=None) -> Check:
+    """Free models get retired, and then every digest falls back without a clear reason."""
+    if not any("openrouter.ai" in provider.base_url for provider in cfg.providers):
+        return Check("model ids", True, "no OpenRouter model configured")
+    try:
+        missing = missing_openrouter_models(cfg.providers, (fetch or fetch_openrouter_models)())
+    except Exception as error:  # noqa: BLE001 - their outage is not our misconfiguration
+        return Check("model ids", True, f"not checked, {type(error).__name__}: {error}")
+    if missing:
+        return Check("model ids", False, f"gone from OpenRouter: {', '.join(missing)}")
+    return Check("model ids", True, "every configured OpenRouter model still exists")
+
+
 def check_notify(cfg: Config) -> Check:
     if not cfg.notify.telegram_token or not cfg.notify.chat_id:
         return Check("notify", True, "telegram not configured, digests print to stdout")
@@ -129,5 +142,5 @@ def run_probe(cfg: Config, client: LlmClient | None = None, skip_model: bool = F
         check_notify(cfg),
     ]
     if not skip_model:
-        checks.append(check_model(cfg, client))
+        checks += [check_model_ids(cfg), check_model(cfg, client)]
     return checks

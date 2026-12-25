@@ -24,3 +24,7 @@ config.toml
 
 # local agent worktrees
 .claude/
+
+# built by tools/build_site.py and tools/make_charts.py
+_site/
+docs/findings/*.png

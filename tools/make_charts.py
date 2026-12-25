@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Render the honeypot findings charts from docs/findings/stats.json.
+"""Render the honeypot findings charts from a stats.json.
 
-Regenerate the data first (on the sensor) with tools/export_stats.py, then:
+    python tools/make_charts.py --stats docs/findings/stats.json --out-dir charts
 
-    python tools/make_charts.py
-
-Writes PNGs next to the JSON, in docs/findings/.
+tools/build_site.py calls this for the dashboard. The PNGs are not committed.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import unicodedata
 from pathlib import Path
 
 import matplotlib
@@ -29,6 +29,7 @@ ACCENT = "#3fb0d8"
 ACCENT2 = "#e5698f"
 WARN = "#e3b341"
 GRID = "#2a3038"
+MAX_LABEL = 70
 
 plt.rcParams.update(
     {
@@ -44,14 +45,26 @@ plt.rcParams.update(
         "axes.titlesize": 13,
         "axes.titleweight": "bold",
         "figure.dpi": 130,
+        # A password such as pa$$w0rd is not a formula. Parsing it crashed the job.
+        "text.parse_math": False,
     }
 )
 
 
-def _hbar(labels, values, title, fname, color=ACCENT, xlabel="events"):
-    labels, values = labels[::-1], values[::-1]  # biggest at top
+def clean_label(text: str) -> str:
+    """Labels are attacker input: no control or bidi characters, and a sane length."""
+    # Category C* also covers lone surrogates, which cannot be drawn or encoded.
+    printable = "".join(" " if unicodedata.category(c)[0] == "C" else c for c in text)
+    label = " ".join(printable.split())
+    return label if len(label) <= MAX_LABEL else label[: MAX_LABEL - 1] + "…"
+
+
+def _hbar(labels, values, title, target: Path, color=ACCENT, xlabel="events"):
+    labels, values = [clean_label(x) for x in labels[::-1]], values[::-1]  # biggest at top
     fig, ax = plt.subplots(figsize=(8, max(2.4, 0.44 * len(labels) + 1)))
-    bars = ax.barh(labels, values, color=color)
+    # Numeric positions: two labels that look the same must not share one bar.
+    bars = ax.barh(range(len(labels)), values, color=color)
+    ax.set_yticks(range(len(labels)), labels)
     ax.set_title(title, loc="left", pad=10)
     ax.set_xlabel(xlabel)
     ax.spines[["top", "right"]].set_visible(False)
@@ -60,38 +73,41 @@ def _hbar(labels, values, title, fname, color=ACCENT, xlabel="events"):
     for b, v in zip(bars, values, strict=True):
         ax.text(v, b.get_y() + b.get_height() / 2, f" {v:,}", va="center", fontsize=9)
     fig.tight_layout()
-    fig.savefig(FINDINGS / fname, bbox_inches="tight")
+    fig.savefig(target, bbox_inches="tight")
     plt.close(fig)
-    print("wrote", fname)
+    print("wrote", target.name)
 
 
-def main() -> None:
-    data = json.loads((FINDINGS / "stats.json").read_text())
+def render(data: dict, out_dir: Path) -> None:
+    """Draw every chart that has data into `out_dir`."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    charts = [
+        ("chart_kinds.png", "What attackers did (event types)", ACCENT, "events",
+         [(r["kind"].replace("cowrie_", ""), r["n"]) for r in data.get("by_kind", [])]),
+        ("chart_ips.png", "Loudest attacker IPs", ACCENT2, "events",
+         [(f"{r['ip']} ({r.get('country') or '??'})", r["n"]) for r in data.get("top_ips", [])]),
+        ("chart_countries.png", "Attacks by country", ACCENT, "events",
+         [(r["country"], r["n"]) for r in data.get("top_countries", [])]),
+        ("chart_creds.png", "Most-tried username / password", ACCENT, "attempts",
+         [(r["cred"], r["n"]) for r in data.get("top_credentials", [])[:12]]),
+        ("chart_commands.png", "Most-run commands in the fake shell", ACCENT, "times run",
+         [(r["cmd"], r["n"]) for r in data.get("top_commands", []) if r.get("cmd")][:10]),
+    ]
+    for fname, title, color, xlabel, rows in charts:
+        if rows:
+            labels, values = [row[0] for row in rows], [row[1] for row in rows]
+            _hbar(labels, values, title, out_dir / fname, color=color, xlabel=xlabel)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stats", type=Path, default=FINDINGS / "stats.json")
+    ap.add_argument("--out-dir", type=Path, default=FINDINGS)
+    args = ap.parse_args(argv)
+    data = json.loads(args.stats.read_text(encoding="utf-8"))
     t = data["totals"]
     print(f"{t['events']:,} events from {t['distinct_ips']} IPs")
-
-    k = data["by_kind"]
-    _hbar([r["kind"].replace("cowrie_", "") for r in k], [r["n"] for r in k],
-          "What attackers did (event types)", "chart_kinds.png")
-
-    ip = data["top_ips"]
-    _hbar([f"{r['ip']} ({r['country'] or '??'})" for r in ip], [r["n"] for r in ip],
-          "Loudest attacker IPs", "chart_ips.png", color=ACCENT2)
-
-    co = data.get("top_countries", [])
-    if co:
-        _hbar([r["country"] for r in co], [r["n"] for r in co],
-              "Attacks by country", "chart_countries.png", color=ACCENT)
-
-    cr = data["top_credentials"][:12]
-    _hbar([r["cred"] for r in cr], [r["n"] for r in cr],
-          "Most-tried username / password", "chart_creds.png", xlabel="attempts")
-
-    cmd = [r for r in data["top_commands"] if r.get("cmd")][:10]
-    if cmd:
-        _hbar([r["cmd"] for r in cmd], [r["n"] for r in cmd],
-              "Most-run commands in the fake shell", "chart_commands.png",
-              color=ACCENT, xlabel="times run")
+    render(data, args.out_dir)
 
 
 if __name__ == "__main__":
