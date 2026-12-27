@@ -149,7 +149,7 @@ python tools/clean_findings.py --config config.toml       # once after upgrading
 ```
 
 Deployment is `sudo bash scripts/deploy.sh`: service user, venv, systemd timer every 15
-minutes, digest timer at 07:05. Nothing is deleted unless you run `prune` yourself. Server setup for a fresh Ubuntu host is
+minutes, digest timer at 07:05. Nothing is deleted unless you run `prune` yourself, but IP addresses older than 12 months are masked every night. Server setup for a fresh Ubuntu host is
 `scripts/bootstrap_canary.sh`. Both are idempotent.
 
 - [docs/oracle-cloud.md](docs/oracle-cloud.md) for the Oracle Cloud Always Free walkthrough,
@@ -208,10 +208,11 @@ before they leave the host. With the local provider nothing leaves the network a
 ## Privacy and retention
 
 IP addresses are personal data under GDPR. The public honeypot has recorded since 27
-September 2026 and deletes nothing automatically at the moment. The tool can do it: `prune`
-deletes events and findings older than `retention_days` and masks the IPv4 addresses in older
-digest texts, but nothing runs it on its own. If you run this on your own server, choose a
-period you can justify and schedule it. Secrets exist only as `env:NAME` references, and the
+September 2026. It keeps full addresses for 12 months. After that a nightly job masks them
+(`203.0.113.x`) in the database, including the raw lines and typed commands, and in Cowrie's
+log files; the encrypted copy on a PC follows with its next runs. The events and everything
+else in them stay. To delete whole events there is `prune`, which nothing runs on its own. If you run this on your own
+server, choose periods you can justify. Secrets exist only as `env:NAME` references, and the
 database is in `.gitignore`.
 
 The public honeypot dashboard shows full source addresses of the loudest attackers. They

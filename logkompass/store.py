@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
+from . import masking
 from .models import ACCEPTED_KINDS, FAILED_KINDS, Actor, Event, Finding
 from .util import REASONING_RE, day_bounds, mask_text, now_utc, parse_iso
 
@@ -372,6 +373,91 @@ class Store:
             "actors": actors,
             "digests_masked": masked,
         }
+
+    def mask_old_ips(self) -> dict:
+        """Mask addresses older than twelve months. No row is deleted, no other field changes.
+
+        One day per transaction, so the collector never waits long.
+        """
+        cutoff = masking.cutoff_day(now_utc())
+        self.conn.execute("PRAGMA secure_delete = ON")  # do not leave the old text in the file
+        done_before = self.get_state("ips_masked_before") or ""
+        days = [
+            row[0]
+            for row in self.conn.execute(
+                "SELECT DISTINCT substr(ts, 1, 10) FROM events WHERE ts >= ? AND ts < ? ORDER BY 1",
+                (done_before, cutoff),
+            )
+        ]
+        events = sum(self._mask_day(day) for day in days)
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            self.conn.execute(
+                "DELETE FROM actors WHERE last_seen < ? AND ip NOT LIKE '%x'", (cutoff,)
+            )
+            for table, mask in (("findings", masking.mask_finding), ("digests", masking.mask_digest)):
+                key = "id" if table == "findings" else "day"
+                rows = self.conn.execute(f"SELECT * FROM {table} WHERE day < ?", (cutoff,)).fetchall()
+                for row in rows:
+                    self._write_changes(table, key, dict(row), mask(dict(row)))
+            self.conn.execute(
+                "INSERT INTO state (key, value) VALUES ('ips_masked_before', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (cutoff,),
+            )
+        return {"cutoff": cutoff, "days": len(days), "events": events}
+
+    def _write_changes(self, table: str, key: str, old: dict, new: dict) -> None:
+        changed = {name: value for name, value in new.items() if value != old[name]}
+        if changed:
+            fields = ", ".join(f"{name} = ?" for name in changed)
+            self.conn.execute(
+                f"UPDATE {table} SET {fields} WHERE {key} = ?", (*changed.values(), old[key])
+            )
+
+    def _mask_day(self, day: str) -> int:
+        """Mask one day and move its counts from the full addresses to the masked ones."""
+        start, end = day_bounds(day)
+        self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            rows = self.conn.execute(
+                "SELECT * FROM events WHERE ts >= ? AND ts < ?", (start, end)
+            ).fetchall()
+            moved: dict[str, dict] = {}
+            for row in rows:
+                old = dict(row)
+                new = masking.mask_event(old)
+                self._write_changes("events", "id", old, new)
+                if new["ip"] == old["ip"]:
+                    continue
+                part = {
+                    "ip": old["ip"], "first_seen": old["ts"], "last_seen": old["ts"],
+                    "country": None, "asn": None, "as_org": None, "total_events": 1,
+                    "total_failed": int(old["kind"] in FAILED_KINDS),
+                    "ever_accepted": int(old["kind"] in ACCEPTED_KINDS),
+                }
+                known = moved.get(old["ip"])
+                moved[old["ip"]] = masking.merge_actors(known, part) if known else part
+            for ip, part in moved.items():
+                actor = self.conn.execute("SELECT * FROM actors WHERE ip = ?", (ip,)).fetchone()
+                if actor:
+                    part |= {key: actor[key] for key in ("country", "asn", "as_org")}
+                    self.conn.execute(
+                        "UPDATE actors SET total_events = MAX(total_events - ?, 0),"
+                        " total_failed = MAX(total_failed - ?, 0) WHERE ip = ?",
+                        (part["total_events"], part["total_failed"], ip),
+                    )
+                part["ip"] = masking.mask_ip(ip)
+                there = self.conn.execute(
+                    "SELECT * FROM actors WHERE ip = ?", (part["ip"],)
+                ).fetchone()
+                part = masking.merge_actors(dict(there), part) if there else part
+                self.conn.execute(
+                    f"INSERT OR REPLACE INTO actors ({', '.join(part)})"
+                    f" VALUES ({', '.join('?' * len(part))})",
+                    tuple(part.values()),
+                )
+        return len(rows)
 
     def _mask_old_digests(self, before_day: str) -> int:
         masked = 0

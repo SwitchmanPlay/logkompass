@@ -10,6 +10,8 @@ the small tables (tables-YYYY-MM-DD). The plain text exists only in memory. Each
 decrypted again and compared before it counts. A day is only replaced by one that contains all
 of its events; otherwise both stay (events-YYYY-MM-DD.2...). Nothing is ever deleted here, so
 the copy stays complete even if the server deletes old events one day.
+IP addresses older than twelve months are masked here too: days on every run, the small
+tables once a week. masking.py from the logkompass folder has to lie next to this script.
 The files are the truth: manifest.json is only a list of them and is rebuilt if it is lost.
 
 Settings are in config.json next to the key, outside the repository:
@@ -33,6 +35,10 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path += [str(HERE), str(HERE.parent / "logkompass")]
+import masking  # noqa: E402
 
 HOME = Path(os.environ.get("LOGKOMPASS_BACKUP_HOME", Path.home() / ".logkompass-backup"))
 WARN_AFTER_DAYS = 3
@@ -246,6 +252,37 @@ def store_day(cfg: dict, manifest: dict, day: str, packed: bytes) -> str | None:
     return name
 
 
+def mask_file(cfg: dict, manifest: dict, name: str, cutoff: str) -> None:
+    """Rewrite one file with old addresses masked. Same rows, checked like any other file."""
+    packed = open_file(cfg, manifest, name)
+    out, before, after = [], [], []
+    for header, rows in read_rows(packed):
+        old = [dict(zip(header["columns"], row, strict=True)) for row in rows]
+        new = masking.mask_rows(header["table"], old, cutoff)
+        if header["table"] != "actors" and len(new) != len(old):
+            raise BackupError(f"{name}: masking lost rows")
+        before.append(old)
+        after.append(new)
+        out += [header, *([row[c] for c in header["columns"]] for row in new)]
+    if before == after:
+        return
+    text = "".join(json.dumps(line) + "\n" for line in out)
+    seen = manifest[name].get("seen")
+    manifest[name] = {**save(cfg, name, gzip.compress(text.encode(), mtime=0)), "seen": seen}
+
+
+def mask_old(cfg: dict, manifest: dict, now: datetime, tables: bool) -> None:
+    cutoff = masking.cutoff_day(now)
+    for name in sorted(manifest):
+        is_day = name.startswith("events-")
+        done = manifest[name].get("masked")
+        due = name[7:17] < cutoff and not done if is_day else tables and done != cutoff
+        if due and (Path(cfg["target"]) / name).is_file():
+            mask_file(cfg, manifest, name, cutoff)
+            manifest[name]["masked"] = cutoff
+            save_manifest(Path(cfg["target"]), manifest)
+
+
 def run(cfg: dict, now: datetime) -> dict:
     target = Path(cfg["target"])
     target.mkdir(parents=True, exist_ok=True)
@@ -270,10 +307,12 @@ def run(cfg: dict, now: datetime) -> dict:
             manifest[present[0]]["seen"] = [rows, ids]
             save_manifest(target, manifest)
     recent = f"tables-{now - timedelta(days=TABLES_EVERY_DAYS - 1):%Y-%m-%d}"
-    if not any(n >= recent for n in manifest if n.startswith("tables-")):
+    new_tables = not any(n >= recent for n in manifest if n.startswith("tables-"))
+    if new_tables:
         name = f"tables-{now:%Y-%m-%d}.jsonl.gz.gpg"
         manifest[name] = save(cfg, name, ask_server(cfg, "small"))
         save_manifest(target, manifest)
+    mask_old(cfg, manifest, now, new_tables)
     missing = [n for n in manifest if not (target / n).is_file()]
     if missing:
         raise BackupError(f"{len(missing)} files are gone, the first is {min(missing)}")

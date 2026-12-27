@@ -101,7 +101,7 @@ def test_retention_days_are_validated(days):
 def test_the_installer_enables_its_timers_but_never_a_deletion():
     timers = {p.name for p in (ROOT / "systemd").glob("*.timer")}
     deploy = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
-    assert timers == {"logkompass-collect.timer", "logkompass-digest.timer"}
+    assert timers == {f"logkompass-{n}.timer" for n in ("collect", "digest", "mask", "masklogs")}
     for timer in timers:
         assert f"systemctl enable --now {timer}" in deploy
         assert (ROOT / "systemd" / timer.replace(".timer", ".service")).is_file()
