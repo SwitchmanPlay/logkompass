@@ -559,6 +559,8 @@ def _digits(line: str) -> str:
 
     def convert(text: str) -> str:
         text = re.sub(r"\btwice\b", "2 times", text, flags=re.I)
+        text = re.sub(r"\bthrice\b", "3 times", text, flags=re.I)
+        text = re.sub(r"\b(?:(?:a|one) )?single (?=(?:visit|address|time|try|attempt)\b)", "1 ", text, flags=re.I)
         text = ONCE_RE.sub(lambda m: f"{m.group(1) or ''}1 time", text)
         text = re.sub(r"\bone (?=(?:visit|address|time|try)\b)", "1 ", text, flags=re.I)
         return SMALL_NUMBER_RE.sub(lambda m: str(SMALL_NUMBERS[m.group(0).lower()]), text)

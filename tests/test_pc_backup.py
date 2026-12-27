@@ -155,6 +155,27 @@ def test_a_day_whose_events_were_exchanged_keeps_both_versions(setup):
     assert B.restore(cfg, tmp / "back.db")["events"] == 13  # 9 old and 4 new, none twice
 
 
+def test_a_day_with_the_same_number_of_other_events_is_fetched(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, NOW)
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts="2026-12-24T12:00:00Z")])
+    sql(db, "DELETE FROM events WHERE ts = '2026-12-24T09:00:00Z'")
+    assert B.run(cfg, NOW)["new_days"] == 1
+    assert B.run(cfg, NOW)["new_days"] == 0
+    assert B.restore(cfg, tmp / "back.db")["events"] == 10
+
+
+def test_restore_names_a_damaged_day(setup):
+    cfg, _, tmp = setup
+    B.run(cfg, NOW)
+    target = Path(cfg["target"])
+    (target / "manifest.json").unlink()
+    (target / "events-2026-12-24.jsonl.gz.gpg").write_bytes(b"broken")
+    with pytest.raises(B.BackupError, match="events-2026-12-24"):
+        B.restore(cfg, tmp / "back.db")
+
+
 def test_an_outdated_manifest_does_not_let_a_smaller_day_win(setup):
     cfg, db, tmp = setup
     B.run(cfg, NOW)

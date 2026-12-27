@@ -47,7 +47,8 @@ import gzip, json, sqlite3, sys
 db, what = ARGS
 c = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=60)
 if what == "days":
-    print(json.dumps(dict(c.execute("select substr(ts,1,10), count(*) from events group by 1"))))
+    print(json.dumps({d: [n, ids] for d, n, ids in c.execute(
+        "select substr(ts,1,10), count(*), sum(id) from events group by 1")}))
 else:
     out = gzip.GzipFile(fileobj=sys.stdout.buffer, mode="wb", mtime=0)
     tables = TABLES if what == "small" else ["events"]
@@ -135,7 +136,7 @@ def digest(packed: bytes) -> str:
 
 def describe(name: str, packed: bytes) -> dict:
     """The manifest entry of one file. Its events have to be from the day in its name."""
-    rows = 0
+    rows = ids = 0
     day = name.removeprefix("events-")[:10] if name.startswith("events-") else None
     for header, items in read_rows(packed):
         rows += len(items)
@@ -143,7 +144,9 @@ def describe(name: str, packed: bytes) -> dict:
             ts = header["columns"].index("ts")
             if any(not str(item[ts]).startswith(day) for item in items):
                 raise BackupError(f"{name} holds events of another day")
-    return {"rows": rows, "sha256": digest(packed)}
+            ids += sum(item[header["columns"].index("id")] for item in items)
+    # "seen" is what the server held for this day: as long as it says the same, nothing is new.
+    return {"rows": rows, "seen": [rows, ids], "sha256": digest(packed)}
 
 
 def write_file(path: Path, data: bytes) -> None:
@@ -218,8 +221,8 @@ def files_of(manifest: dict, day: str) -> list[str]:
     return sorted((n for n in manifest if n.startswith(f"events-{day}.")), reverse=True)
 
 
-def store_day(cfg: dict, manifest: dict, day: str, packed: bytes) -> bool:
-    """Save a day without losing an event that only the copy has."""
+def store_day(cfg: dict, manifest: dict, day: str, packed: bytes) -> str | None:
+    """Save a day without losing an event that only the copy has. Returns the file, if any."""
     target = Path(cfg["target"])
     new = event_keys(packed)
     name, stored = None, set()
@@ -233,14 +236,14 @@ def store_day(cfg: dict, manifest: dict, day: str, packed: bytes) -> bool:
         if replaceable and name is None:
             name = known
     if stored and new <= stored:
-        return False
+        return None
     if name is None:
         name, number = f"events-{day}.jsonl.gz.gpg", 2
         while name in manifest or (target / name).exists():
             name, number = f"events-{day}.{number}.jsonl.gz.gpg", number + 1
     manifest[name] = save(cfg, name, packed)
     save_manifest(target, manifest)
-    return True
+    return name
 
 
 def run(cfg: dict, now: datetime) -> dict:
@@ -252,15 +255,20 @@ def run(cfg: dict, now: datetime) -> dict:
     # The collector needs a moment after midnight to pick up the last lines of a day.
     newest = (now - timedelta(days=1, hours=2)).date().isoformat()
     fetched = 0
-    for day, rows in sorted(on_server.items()):
-        known = {manifest[n]["rows"] for n in files_of(manifest, day) if (target / n).is_file()}
-        if day > newest or rows in known:
+    for day, (rows, ids) in sorted(on_server.items()):
+        present = [n for n in files_of(manifest, day) if (target / n).is_file()]
+        if day > newest or any(manifest[n].get("seen") == [rows, ids] for n in present):
             continue
         packed = ask_server(cfg, day)
         got = sum(len(r) for _, r in read_rows(packed))
         if got < rows:
             raise BackupError(f"{day}: {got} of {rows} events arrived")
-        fetched += store_day(cfg, manifest, day, packed)
+        stored = store_day(cfg, manifest, day, packed)
+        if stored:
+            fetched += 1
+        else:  # the copy already had all of it
+            manifest[present[0]]["seen"] = [rows, ids]
+            save_manifest(target, manifest)
     recent = f"tables-{now - timedelta(days=TABLES_EVERY_DAYS - 1):%Y-%m-%d}"
     if not any(n >= recent for n in manifest if n.startswith("tables-")):
         name = f"tables-{now:%Y-%m-%d}.jsonl.gz.gpg"
@@ -320,7 +328,7 @@ def restore(cfg: dict, out: Path) -> dict:
         raise BackupError(f"{out} already exists")
     target = Path(cfg["target"])
     manifest = load_manifest(target)
-    add_unlisted(cfg, manifest)
+    bad = add_unlisted(cfg, manifest)
     if not manifest:
         raise BackupError("no files, nothing to restore")
     tables = max((n for n in manifest if n.startswith("tables-")), default=None)
@@ -345,6 +353,8 @@ def restore(cfg: dict, out: Path) -> dict:
         conn.commit()
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise BackupError("the restored database is not intact")
+    if bad:
+        raise BackupError(f"restored without {len(bad)} damaged files: {', '.join(bad)}")
     return counts
 
 
