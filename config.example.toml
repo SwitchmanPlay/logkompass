@@ -3,6 +3,7 @@
 # /etc/logkompass/env (chmod 600), which the systemd units load.
 
 host = "canary-01"
+# Only used when you run `logkompass prune` yourself. No timer does.
 retention_days = 90
 
 [paths]
@@ -58,8 +59,29 @@ extra_body = { chat_template_kwargs = { enable_thinking = false } }
 # 2+) free hosted chain. Free OpenRouter models come and go, rate-limit, and some
 #     leak their thoughts, so list several: the chain tries each once (no quick retry,
 #     that triggers 429) and skips any that errors or whose output fails validation,
-#     before the deterministic template. Ordered by what answered on 2026-12-25. Check with
+#     before the deterministic template. Ordered by what answered on 2026-12-27. Check with
 #     tools/model_check.py --list --config <this file>; `logkompass probe` does it too.
+# Best of all free models on 2026-12-27: seven of seven real honeypot days passed the check.
+[[llm.providers]]
+name = "openrouter-nemotron-super"
+base_url = "https://openrouter.ai/api/v1"
+model = "nvidia/nemotron-3.5-super-vl:free"
+api_key = "env:OPENROUTER_API_KEY"
+timeout_seconds = 90
+max_tokens = 1500
+temperature = 0.0
+extra_body = { reasoning = { enabled = false } }
+
+[[llm.providers]]
+name = "openrouter-nemotron-lightning"
+base_url = "https://openrouter.ai/api/v1"
+model = "nvidia/nemotron-3.5-lightning:free"
+api_key = "env:OPENROUTER_API_KEY"
+timeout_seconds = 90
+max_tokens = 1500
+temperature = 0.0
+extra_body = { reasoning = { enabled = false } }
+
 # Thinks by default, and thinking counts against max_tokens: with 700 it used them all up
 # and returned nothing. Five lines need no reasoning, so it is off.
 [[llm.providers]]

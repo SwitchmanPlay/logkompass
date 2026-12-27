@@ -98,17 +98,15 @@ def test_retention_days_are_validated(days):
         Config.from_dict({"retention_days": days}, env={})
 
 
-def test_there_is_a_timer_and_deploy_enables_every_timer():
+def test_the_installer_enables_its_timers_but_never_a_deletion():
     timers = {p.name for p in (ROOT / "systemd").glob("*.timer")}
-    assert "logkompass-prune.timer" in timers
     deploy = (ROOT / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+    assert timers == {"logkompass-collect.timer", "logkompass-digest.timer"}
     for timer in timers:
         assert f"systemctl enable --now {timer}" in deploy
         assert (ROOT / "systemd" / timer.replace(".timer", ".service")).is_file()
-    service = (ROOT / "systemd" / "logkompass-prune.service").read_text(encoding="utf-8")
-    assert "config.toml prune" in service
-    for line in ("NoNewPrivileges=true", "ProtectSystem=strict", "User=logkompass"):
-        assert line in service
+    units = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "systemd").iterdir())
+    assert "prune" not in deploy + units
 
 
 def test_digest_history_survives_a_real_prune_run(tmp_path, capsys):

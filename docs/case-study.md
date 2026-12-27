@@ -50,8 +50,8 @@ attackers ──▶│  Sensor VM (Oracle Always Free, isolated network)   │
 - A **chain of free LLMs** turns the day's aggregate into five plain lines. Detection
   is pure Python with tests; the model only writes prose, and its output is checked. A
   model that leaks its reasoning or names an IP the data does not contain is skipped to
-  the next one, and a deterministic template is the final safety net. A stricter check
-  for dates, counts and severities is written and tested, see the status note below.
+  the next one, and a deterministic template is the final safety net. Dates,
+  counts and topics are checked too. Raw attacker commands never reach the model.
 - A **GitHub Actions** job rebuilds the public dashboard every 6 hours, reaching the
   sensor through a **dedicated key locked to a single read-only command**, so the
   honeypot needs no GitHub credentials.
@@ -124,9 +124,8 @@ the briefing and when a model last did. The new code also stores every attempt w
 outcome, warns the owner from the second template day in a row and lets the health check
 fail. A silent fallback is an outage without an alarm.
 
-**Status, 25 December 2026:** the dashboard part is live. The sensor still runs the old
-code, so the working model settings, the warnings, the stricter output check and the
-corrected country alert start with its next update.
+**Status, 27 December 2026:** the sensor runs the new code since 26 December. The first AI
+briefing after the gap was for 25 December.
 
 ## Stack
 

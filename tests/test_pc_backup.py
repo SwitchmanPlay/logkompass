@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import sqlite3
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from helpers import make_event
+
+from logkompass.store import Store
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("pc_backup", ROOT / "scripts" / "pc_backup.py")
+B = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(B)
+NOW = datetime(2026, 12, 27, 12, tzinfo=UTC)
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    """The real remote script against a real database; only ssh and gpg are replaced."""
+    db = tmp_path / "server.db"
+    with Store.open(db) as store:
+        store.insert_events(
+            [make_event(ts=f"2026-12-{d}T{h:02d}:00:00Z", username="ü\n'\"") for d in (24, 25, 26, 27) for h in (0, 9, 23)]
+        )
+    cfg = {"db": db.as_posix(), "target": str(tmp_path / "copy"), "ssh": []}
+
+    def fake_ask(cfg, what):
+        code = B.REMOTE.replace("ARGS", repr((cfg["db"], what))).replace("TABLES", repr(list(B.SMALL_TABLES)))
+        return subprocess.run([sys.executable, "-"], input=code.encode(), capture_output=True, check=True).stdout
+
+    monkeypatch.setattr(B, "ask_server", fake_ask)
+    monkeypatch.setattr(B, "encrypt", lambda cfg, data: b"X" + data[::-1])
+    monkeypatch.setattr(B, "decrypt", lambda cfg, path: path.read_bytes()[1:][::-1])
+    return cfg, db, tmp_path
+
+
+def dump(path):
+    conn = sqlite3.connect(path)
+    return {t: conn.execute(f"SELECT * FROM {t} ORDER BY 1").fetchall() for t in ("events", "actors", "state", "digests")}
+
+
+def test_only_finished_days_are_copied_and_a_second_run_is_idle(setup):
+    cfg, _, _ = setup
+    assert B.run(cfg, NOW) == {"new_days": 3, "days": 3, "events": 9}
+    assert B.run(cfg, NOW)["new_days"] == 0
+
+
+def test_a_restored_database_is_identical(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, datetime(2026, 12, 29, tzinfo=UTC))
+    B.restore(cfg, tmp / "back.db")
+    assert dump(tmp / "back.db") == dump(db)
+    with Store.open(tmp / "back.db") as store:  # and the program accepts it
+        assert store.stats()["events"] == 12
+    with pytest.raises(B.BackupError):
+        B.restore(cfg, tmp / "back.db")
+
+
+def test_a_day_that_grew_is_fetched_again_but_deletions_never_reach_the_copy(setup):
+    cfg, db, _ = setup
+    B.run(cfg, NOW)
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts="2026-12-24T12:00:00Z")])
+        store.conn.execute("DELETE FROM events WHERE ts LIKE '2026-12-25%'")
+        store.conn.commit()
+    assert B.run(cfg, NOW) == {"new_days": 1, "days": 3, "events": 10}
+
+
+def test_damage_is_noticed(setup):
+    cfg, _, _ = setup
+    B.run(cfg, NOW)
+    assert B.verify(cfg) == {"files_ok": 4}
+    path = Path(cfg["target"]) / "events-2026-12-24.jsonl.gz.gpg"
+    path.write_bytes(path.read_bytes()[:-40] + b"0" * 40)
+    with pytest.raises(Exception):  # noqa: B017 - any error will do, silence would not
+        B.verify(cfg)
+
+
+def test_a_copy_that_does_not_decrypt_replaces_nothing(setup, monkeypatch):
+    cfg, db, _ = setup
+    B.run(cfg, NOW)
+    path = Path(cfg["target"]) / "events-2026-12-24.jsonl.gz.gpg"
+    before = path.read_bytes()
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts="2026-12-24T12:00:00Z")])
+    good = B.encrypt
+    monkeypatch.setattr(B, "encrypt", lambda cfg, data: good(cfg, B.gzip.compress(b"{}")))
+    with pytest.raises(B.BackupError):
+        B.run(cfg, NOW)
+    assert path.read_bytes() == before
+
+
+def test_failures_are_logged_without_the_address(tmp_path, monkeypatch):
+    monkeypatch.setattr(B, "HOME", tmp_path)
+    monkeypatch.setattr(B, "warn_if_old", lambda now: None)
+    (tmp_path / "config.json").write_text(json.dumps({"ssh": ["secret-host"], "target": str(tmp_path / "t"), "db": "x"}))
+
+    class Failed:
+        returncode, stdout, stderr = 255, b"", b"ssh: connect to host secret-host"
+
+    monkeypatch.setattr(B.subprocess, "run", lambda *a, **k: Failed())
+    assert B.main(["run"]) == 1
+    text = (tmp_path / "backup.log").read_text()
+    assert "FAILED" in text and "secret-host" not in text
+
+
+def test_no_settings_in_the_repository():
+    assert B.HOME.resolve() != ROOT and ROOT not in B.HOME.resolve().parents

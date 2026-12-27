@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 
 from .models import ACCEPTED_KINDS, FAILED_KINDS, IGNORED_KINDS, Event
+from .story import build_story, past_week
 from .util import day_bounds, iso, mask_ip, parse_iso, safe_name, safe_text
 
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
@@ -189,9 +190,21 @@ def build_aggregate(
             item["ip"] = show(item["ip"])
         findings.append(item)
 
+    ratio = round(total / average, 2) if average and baseline_ready else None
+    story = None
+    if any(event.command for event in events):
+        story = build_story(
+            events,
+            day=day,
+            ratio=ratio,
+            country_of={ip: actor.country for ip, actor in actors.items()},
+            past_commands=past_week(store, day),
+        )
+
     return {
         "day": day,
         "host": host,
+        **({"story": story} if story else {}),
         "totals": {
             "events": total,
             "failed": sum(1 for e in events if e.kind in FAILED_KINDS),
@@ -211,9 +224,7 @@ def build_aggregate(
         "findings": findings,
         "findings_summary": {"total": len(all_findings), "by_rule": findings_by_rule},
         "comparison": {
-            "events_vs_7day_avg": (
-                round(total / average, 2) if average and baseline_ready else None
-            ),
+            "events_vs_7day_avg": ratio,
             "seven_day_avg_events": (
                 round(average, 1) if average and baseline_ready else None
             ),
