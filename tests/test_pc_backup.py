@@ -144,6 +144,50 @@ def test_a_lost_or_outdated_manifest_loses_nothing(setup):
     assert B.restore(cfg, tmp / "back.db")["events"] == 10
 
 
+def test_a_day_whose_events_were_exchanged_keeps_both_versions(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, NOW)
+    sql(db, "DELETE FROM events WHERE ts IN ('2026-12-24T00:00:00Z', '2026-12-24T09:00:00Z')")
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts=f"2026-12-24T1{n}:30:00Z") for n in range(4)])
+    assert B.run(cfg, NOW) == {"new_days": 1, "days": 3, "events": 14}
+    assert B.run(cfg, NOW)["new_days"] == 0
+    assert B.restore(cfg, tmp / "back.db")["events"] == 13  # 9 old and 4 new, none twice
+
+
+def test_an_outdated_manifest_does_not_let_a_smaller_day_win(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, NOW)
+    path = Path(cfg["target"]) / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["events-2026-12-24.jsonl.gz.gpg"]["rows"] = 1
+    path.write_text(json.dumps(manifest))
+    sql(db, "DELETE FROM events WHERE ts = '2026-12-24T09:00:00Z'")
+    B.run(cfg, NOW)
+    assert B.restore(cfg, tmp / "back.db")["events"] == 9
+
+
+def test_a_lost_file_is_reported_even_if_the_server_has_a_part_of_it(setup):
+    cfg, db, _ = setup
+    B.run(cfg, NOW)
+    (Path(cfg["target"]) / "events-2026-12-24.jsonl.gz.gpg").unlink()
+    sql(db, "DELETE FROM events WHERE ts = '2026-12-24T09:00:00Z'")
+    for _ in range(2):
+        with pytest.raises(B.BackupError, match="gone"):
+            B.run(cfg, NOW)
+
+
+def test_one_damaged_file_does_not_stop_new_days(setup):
+    cfg, _, _ = setup
+    B.run(cfg, NOW)
+    target = Path(cfg["target"])
+    (target / "manifest.json").unlink()
+    (target / "events-2026-12-24.jsonl.gz.gpg").write_bytes(b"broken")
+    with pytest.raises(B.BackupError, match="damaged"):
+        B.run(cfg, datetime(2026, 12, 29, tzinfo=UTC))
+    assert (target / "events-2026-12-27.jsonl.gz.gpg").is_file()
+
+
 def test_a_file_that_disappeared_is_reported(setup):
     cfg, db, _ = setup
     B.run(cfg, NOW)

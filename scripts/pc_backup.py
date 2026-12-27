@@ -7,12 +7,13 @@
 
 One file per finished UTC day (events-YYYY-MM-DD.jsonl.gz.gpg) plus a new one every week for
 the small tables (tables-YYYY-MM-DD). The plain text exists only in memory. Each file is
-decrypted again and compared before it counts. A copy is never replaced by one with fewer
-rows and never deleted, so it stays complete even if the server deletes old events one day.
+decrypted again and compared before it counts. A day is only replaced by one that contains all
+of its events; otherwise both stay (events-YYYY-MM-DD.2...). Nothing is ever deleted here, so
+the copy stays complete even if the server deletes old events one day.
 The files are the truth: manifest.json is only a list of them and is rebuilt if it is lost.
 
 Settings are in config.json next to the key, outside the repository:
-    {"ssh": ["-p", "22", "user@host"], "target": "D:/backup", "gpg": "gpg", "db": "/path/on/server.db"}
+    {"ssh": ["-p", "22", "user@host"], "target": "/path/to/backup", "gpg": "gpg", "db": "/path/on/server.db"}
 
 By hand, without this script: gpg -d FILE | gunzip   (it asks for the passphrase)
 Standard library and GnuPG only.
@@ -193,33 +194,73 @@ def open_file(cfg: dict, manifest: dict, name: str) -> bytes:
     return packed
 
 
-def add_unlisted(cfg: dict, manifest: dict) -> None:
+def add_unlisted(cfg: dict, manifest: dict) -> list[str]:
+    """Take up files that the manifest does not know. Returns the damaged ones."""
+    bad = []
     for path in sorted(Path(cfg["target"]).glob("*.jsonl.gz.gpg")):
         if path.name not in manifest:
-            open_file(cfg, manifest, path.name)
+            try:
+                open_file(cfg, manifest, path.name)
+            except Exception:  # noqa: BLE001 - whatever is wrong, the other files still count
+                bad.append(path.name)
+    return bad
+
+
+def event_keys(packed: bytes) -> set[tuple]:
+    keys = set()
+    for header, rows in read_rows(packed):
+        raw_hash, ts = header["columns"].index("raw_hash"), header["columns"].index("ts")
+        keys |= {(row[raw_hash], row[ts]) for row in rows}
+    return keys
+
+
+def files_of(manifest: dict, day: str) -> list[str]:
+    return sorted((n for n in manifest if n.startswith(f"events-{day}.")), reverse=True)
+
+
+def store_day(cfg: dict, manifest: dict, day: str, packed: bytes) -> bool:
+    """Save a day without losing an event that only the copy has."""
+    target = Path(cfg["target"])
+    new = event_keys(packed)
+    name, stored = None, set()
+    for known in files_of(manifest, day):
+        if (target / known).is_file():
+            old = event_keys(open_file(cfg, manifest, known))
+            stored |= old
+            replaceable = old <= new
+        else:
+            replaceable = manifest[known]["rows"] <= len(new)
+        if replaceable and name is None:
+            name = known
+    if stored and new <= stored:
+        return False
+    if name is None:
+        name, number = f"events-{day}.jsonl.gz.gpg", 2
+        while name in manifest or (target / name).exists():
+            name, number = f"events-{day}.{number}.jsonl.gz.gpg", number + 1
+    manifest[name] = save(cfg, name, packed)
+    save_manifest(target, manifest)
+    return True
 
 
 def run(cfg: dict, now: datetime) -> dict:
     target = Path(cfg["target"])
     target.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest(target)
-    add_unlisted(cfg, manifest)
+    bad = add_unlisted(cfg, manifest)
     on_server = json.loads(ask_server(cfg, "days"))
     # The collector needs a moment after midnight to pick up the last lines of a day.
     newest = (now - timedelta(days=1, hours=2)).date().isoformat()
     fetched = 0
     for day, rows in sorted(on_server.items()):
-        name = f"events-{day}.jsonl.gz.gpg"
-        known = manifest.get(name, {}).get("rows", -1) if (target / name).is_file() else -1
-        if day > newest or rows <= known:
+        known = {manifest[n]["rows"] for n in files_of(manifest, day) if (target / n).is_file()}
+        if day > newest or rows in known:
             continue
         packed = ask_server(cfg, day)
         got = sum(len(r) for _, r in read_rows(packed))
         if got < rows:
             raise BackupError(f"{day}: {got} of {rows} events arrived")
-        manifest[name] = save(cfg, name, packed)
-        save_manifest(target, manifest)
-        fetched += 1
+        fetched += store_day(cfg, manifest, day, packed)
     recent = f"tables-{now - timedelta(days=TABLES_EVERY_DAYS - 1):%Y-%m-%d}"
     if not any(n >= recent for n in manifest if n.startswith("tables-")):
         name = f"tables-{now:%Y-%m-%d}.jsonl.gz.gpg"
@@ -228,14 +269,18 @@ def run(cfg: dict, now: datetime) -> dict:
     missing = [n for n in manifest if not (target / n).is_file()]
     if missing:
         raise BackupError(f"{len(missing)} files are gone, the first is {min(missing)}")
+    if bad:
+        raise BackupError(f"{len(bad)} files are damaged, the first is {bad[0]}")
     days = [n for n in manifest if n.startswith("events-")]
-    return {"new_days": fetched, "days": len(days), "events": sum(manifest[n]["rows"] for n in days)}
+    return {"new_days": fetched, "days": len({n[7:17] for n in days}), "events": sum(manifest[n]["rows"] for n in days)}
 
 
 def verify(cfg: dict) -> dict:
     target = Path(cfg["target"])
     manifest = load_manifest(target)
-    add_unlisted(cfg, manifest)
+    bad = add_unlisted(cfg, manifest)
+    if bad:
+        raise BackupError(f"{len(bad)} files are damaged, the first is {bad[0]}")
     for name in sorted(manifest):
         open_file(cfg, manifest, name)
     return {"files_ok": len(manifest)}
@@ -247,24 +292,25 @@ def insert(conn: sqlite3.Connection, table: str, columns: list[str], rows: list[
         if column not in present:
             conn.execute(f'ALTER TABLE {table} ADD COLUMN "{column}"')
 
-    def statement(names: list[str], how: str) -> str:
+    def statement(names: list[str]) -> str:
         quoted = ",".join(f'"{name}"' for name in names)
-        return f"INSERT {how} INTO {table} ({quoted}) VALUES ({','.join('?' * len(names))})"
+        return f"INSERT INTO {table} ({quoted}) VALUES ({','.join('?' * len(names))})"
 
     before = conn.total_changes
     conn.execute("SAVEPOINT day")
     try:
-        conn.executemany(statement(columns, ""), rows)
+        conn.executemany(statement(columns), rows)
     except sqlite3.IntegrityError:
-        # The server database was rebuilt once, so its ids started again. Those events get
-        # new ids; the same event twice is still stored once.
+        # The ids exist already: the server database was rebuilt once, or a day has two files.
+        # These events get new ids; the same event twice is still stored once.
         conn.execute("ROLLBACK TO day")
         if table != "events":
             raise
         before = conn.total_changes
         at = columns.index("id")
         rest = columns[:at] + columns[at + 1 :]
-        conn.executemany(statement(rest, "OR IGNORE"), [r[:at] + r[at + 1 :] for r in rows])
+        once = statement(rest) + " ON CONFLICT(raw_hash, ts) DO NOTHING"
+        conn.executemany(once, [r[:at] + r[at + 1 :] for r in rows])
     conn.execute("RELEASE day")
     return conn.total_changes - before
 

@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from .grounding import COUNTRIES, NUMBER_RE, find_problem
+from .grounding import COUNTRIES, NUMBER_RE, SMALL_NUMBER_RE, SMALL_NUMBERS, find_problem
 from .models import ACCEPTED_KINDS, COWRIE_KINDS, Event
 from .util import REASONING_RE, day_bounds, iso, parse_iso
 
@@ -125,7 +125,7 @@ GOALS = (
     _goal(
         "restart",
         r"(?<!/)\bcrontab\b(?!\s+-[lr])|(?:>\s*|\b(?:cp|mv|tee) [^;\n]{0,80})/etc/(?:cron|rc)|systemctl enable",
-        "tried to start again by themselves after a reboot",
+        "tried to make their program start by itself after a reboot",
         2,
     ),
     _goal(
@@ -257,6 +257,8 @@ JARGON_RE = re.compile(
 # The shell is fake, so nobody got anything.
 SUCCESS_RE = re.compile(
     r"\b(?:stole|stolen|compromised|infected|breached|hijacked|took over|taken over|managed to|succeeded"
+    r"|got in|switched off|turned off|disabled|planted|installed|erased|locked|downloaded|ran"
+    r"|changed (?:the |a |its |their )?(?:\w+ )?passwords?|started (?:a|an|their|his) |read the"
     r"|broke in(?:to)?|broken into|hacked|cracked|deleted|destroyed|wiped|damaged|accessed|got into|gotten into"
     r"|(?:gain|gained|got|obtained|took) (?:full )?(?:access|control))\b",
     re.I,
@@ -274,6 +276,7 @@ MOSTLY_RE = re.compile(r"\b(?:mostly|mainly|usually|chiefly|paired|together with
 OTHER_DAYS_RE = re.compile(
     r"\b(?:yesterday|last (?:week|month|year)|than ever|record|since|again|still|every day)\b", re.I
 )
+COMMAND_RE = re.compile(r"\b(?:nproc|lscpu|uname|whoami|ifconfig|xsec)\b")
 LABEL_RE = re.compile(rf"^(?:line \d|{'|'.join(LABELS)})\s*[:.)-]\s*", re.I)
 MARKUP_RE = re.compile(r"^\s*(?:[-*+•]\s+|\d[.)]\s+|#+\s+)|\*\*")
 QUOTED_RE = re.compile(r'"([^"\n]*)"')
@@ -285,8 +288,18 @@ JOINED_RE = re.compile(
     r"(?:(?:the|a|an|user|users|names?|usernames?|accounts?|logins?|passwords?|mostly|mainly|usually)[\s,:]+)*$",
     re.I,
 )
+VERB_JOINED_RE = re.compile(
+    r"^(?!.*\b(?:and|while|but|others?)\b)[^,;.]*\b(?:typed|used|entered|sent|tried)\s+"
+    r"(?:(?:the|a|user|name|password)\s+)*$",
+    re.I,
+)
+ROLE_RE = re.compile(
+    r"\b(password|user ?name|user|name|account)s?(?: was| were| is| like)?[\s:]+$", re.I
+)
 FAVOURITE_RE = re.compile(
-    r"\b(?:favou?rite|top|number one|most(?: often)?(?: |-)(?:tried|common|popular|used))\b"
+    r"\b(?:favou?rite|top|number one"
+    r"|(?:the )?most[ -](?:often|frequent(?:ly)?|tried|common|popular|used)(?: (?:tried|used))?"
+    r"|the most)\b"
     r"(?:\s+(passwords?|user ?names?|names?|logins?))?",
     re.I,
 )
@@ -538,6 +551,22 @@ def _bare(name: str, known) -> str:
     return name if name in known else name.rstrip(".,;:!?")
 
 
+ONCE_RE = re.compile(r"\b(only |just |tried )once\b|\bonce(?=\s*(?:[.,;]|$))", re.I)
+
+
+def _digits(line: str) -> str:
+    """Counts written as words, outside quotes, are checked like digits."""
+
+    def convert(text: str) -> str:
+        text = re.sub(r"\btwice\b", "2 times", text, flags=re.I)
+        text = ONCE_RE.sub(lambda m: f"{m.group(1) or ''}1 time", text)
+        text = re.sub(r"\bone (?=(?:visit|address|time|try)\b)", "1 ", text, flags=re.I)
+        return SMALL_NUMBER_RE.sub(lambda m: str(SMALL_NUMBERS[m.group(0).lower()]), text)
+
+    parts = re.split(r'("[^"\n]*")', line)
+    return "".join(part if part.startswith('"') else convert(part) for part in parts)
+
+
 def _words(text: str) -> set[str]:
     return {word[:5] for word in re.findall(r"[a-z]{4,}", text.lower()) if word not in FILLER}
 
@@ -552,7 +581,9 @@ def _fits_a_fact(sentence: str, number: re.Match, entries: list[dict]) -> bool:
     key = "addresses" if of_addresses else "times"
     value = float(number.group(0).replace(",", ""))
     return best > 0 and any(
-        s == best and e.get(key) == value for s, e in zip(scores, facts, strict=True)
+        s == best
+        and (e.get(key) == value or value == 1 and of_addresses and "a single address" in e["what"])
+        for s, e in zip(scores, facts, strict=True)
     )
 
 
@@ -581,8 +612,14 @@ def _check_logins(line: str, part: dict) -> str | None:
     for left, right in zip(quotes, quotes[1:], strict=False):
         between = line[left.end() : right.start()]
         pair = (_bare(left.group(1), known), _bare(right.group(1), known))
-        if JOINED_RE.search(between) and pair not in pairs:
+        joined = JOINED_RE.search(between) or VERB_JOINED_RE.search(between)
+        if joined and pair not in pairs:
             return "pairs a password with a user name without evidence"
+    for quote in quotes:
+        role = ROLE_RE.search(line[: quote.start()])
+        items = passwords if role and role.group(1).lower() == "password" else names
+        if role and _bare(quote.group(1), known) not in {item["text"] for item in items}:
+            return "takes a password for a user name or the other way round"
     for match in FAVOURITE_RE.finditer(QUOTED_RE.sub(lambda m: "\0" * len(m.group(0)), line)):
         if not quotes:
             break
@@ -613,6 +650,7 @@ def _check_line(index: int, line: str, part, compared: str | None) -> str | None
         return "a line is far too long"
     if REASONING_RE.search(line) or line.count('"') % 2:
         return "leaked reasoning or a broken quote"
+    line = _digits(line)
 
     quoted = []
     for text in QUOTED_RE.findall(line):
@@ -636,9 +674,14 @@ def _check_line(index: int, line: str, part, compared: str | None) -> str | None
     for topic, pattern in TOPICS.items():
         if pattern.search(plain) and not pattern.search(facts_text):
             return f"mentions {topic}, which is not in the facts for this line"
+    for command in COMMAND_RE.findall(plain):
+        if command not in facts_text:
+            return f"mentions a command nobody typed: {command}"
 
     # A count in the same sentence as quoted names has to belong to one of them, in order.
     allowed = {float(v) for e in entries for v in e.values() if isinstance(v, int)}
+    if "a single address" in facts_text:
+        allowed.add(1.0)
     before: list[str] = []
     for sentence in re.split(r"(?<=[.!?;])\s+", line):
         names = [_bare(n, counts) for n in QUOTED_RE.findall(sentence)]
