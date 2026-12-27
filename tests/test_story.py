@@ -300,6 +300,11 @@ def test_the_whole_path_with_a_model():
     assert "\n\nWhat they wanted: " in format_message(result)
 
 
+def test_the_label_is_not_said_twice():
+    lines = S.answer_lines('a\nb\nc\nOdd guest of the day: someone knocked as "claude".')
+    assert lines[3] == 'Someone knocked as "claude".'
+
+
 def test_a_bad_answer_falls_back_to_the_readable_template():
     aggregate = build_aggregate(store_with_a_day(), DAY)
     result = make_digest(aggregate, client=client("I hacked it\na\nb\nc"))

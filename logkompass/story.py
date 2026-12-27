@@ -277,7 +277,7 @@ OTHER_DAYS_RE = re.compile(
     r"\b(?:yesterday|last (?:week|month|year)|than ever|record|since|again|still|every day)\b", re.I
 )
 COMMAND_RE = re.compile(r"\b(?:nproc|lscpu|uname|whoami|ifconfig|xsec)\b")
-LABEL_RE = re.compile(rf"^(?:line \d|{'|'.join(LABELS)})\s*[:.)-]\s*", re.I)
+LABEL_RE = re.compile(rf"^(?:line \d|odd guest(?: of the day)?|{'|'.join(LABELS)})\s*[:.)-]\s*", re.I)
 MARKUP_RE = re.compile(r"^\s*(?:[-*+•]\s+|\d[.)]\s+|#+\s+)|\*\*")
 QUOTED_RE = re.compile(r'"([^"\n]*)"')
 # Names belong in double quotes, where they are checked. Telegram would link @name and /word.
@@ -337,7 +337,7 @@ An example of the tone, for another day with other facts:
 900 visits from 41 addresses, quieter than usual.
 Somebody searched for crypto wallets, hoping for coins that are not there. Others typed "nproc" to see whether the machine is strong enough to be worth the trouble.
 The favourite password was "qwerty" with 77 tries, and "admin" was the favourite user name.
-Odd guest of the day: someone knocked as "plex" 4 times, hoping for a media server and a free film night.
+Someone knocked as "plex" 4 times, hoping for a media server and a free film night.
 
 Rules:
 - Use only facts from the part of the JSON named for that line. Do not guess motives,
@@ -528,7 +528,7 @@ def answer_lines(text: str) -> list[str] | None:
     lines = [
         LABEL_RE.sub("", MARKUP_RE.sub("", line).strip()).strip() for line in text.splitlines()
     ]
-    lines = [line for line in lines if line]
+    lines = [line[0].upper() + line[1:] for line in lines if line]
     return lines if len(lines) == MODEL_LINES else None
 
 
