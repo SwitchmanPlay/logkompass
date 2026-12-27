@@ -27,6 +27,10 @@ EVENT_KINDS = {
     "cowrie.session.closed": "cowrie_session",
 }
 
+# The attacker decides how long these get. The start says enough, see story.MAX_COMMAND.
+MAX_FIELD_CHARS = 4000
+MAX_RAW_CHARS = 16000
+
 
 @dataclass
 class CowrieBatch:
@@ -36,11 +40,16 @@ class CowrieBatch:
     rotated: bool = False
     lost_tail: bool = False
     skipped: int = 0
+    cut: int = 0
+    more: bool = False
 
 
 def _text(value) -> str | None:
-    """Attackers can send lone surrogates, which SQLite refuses and would stop the run."""
-    return None if value is None else str(value).encode("utf-8", "replace").decode("utf-8")
+    """Attackers can send lone surrogates, which SQLite refuses and would stop the run,
+    and text of any length."""
+    if value is None:
+        return None
+    return str(value)[:MAX_FIELD_CHARS].encode("utf-8", "replace").decode("utf-8")
 
 
 def _event_from_record(record: dict, line: str, host_default: str) -> Event | None:
@@ -58,7 +67,7 @@ def _event_from_record(record: dict, line: str, host_default: str) -> Event | No
         ts=ts,
         host=_text(record.get("sensor")) or host_default,
         kind=kind,
-        raw=line,
+        raw=line[:MAX_RAW_CHARS],
         raw_hash=sha1(line),
         username=_text(record.get("username")),
         ip=ip,
@@ -108,4 +117,5 @@ def read_cowrie(
     batch.inode = tail.inode
     batch.rotated = tail.rotated
     batch.lost_tail = tail.lost_tail
+    batch.cut, batch.more = tail.cut, tail.more
     return batch

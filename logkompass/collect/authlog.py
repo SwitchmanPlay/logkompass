@@ -30,6 +30,8 @@ class AuthlogBatch:
     rotated: bool = False
     lost_tail: bool = False
     skipped: int = 0
+    cut: int = 0
+    more: bool = False
 
 
 def split_line(line: str, now: datetime | None = None) -> tuple[str, str, str] | None:
@@ -89,4 +91,5 @@ def read_authlog(
     batch.inode = tail.inode
     batch.rotated = tail.rotated
     batch.lost_tail = tail.lost_tail
+    batch.cut, batch.more = tail.cut, tail.more
     return batch
