@@ -193,8 +193,8 @@ Three guards around the model output:
 
 On a honeypot the raw commands never reach the model. Fixed patterns in
 [`logkompass/story.py`](logkompass/story.py) turn them into sentences written there, and only
-short, plain user names and passwords that came from two or more addresses are quoted. Each
-line of the answer is then checked against the facts for that line: quoted strings, numbers,
+short, plain user names and passwords that came from two or more addresses are quoted, plus a
+fixed list of known service names such as "minecraft". Each line of the answer is then checked against the facts for that line: quoted strings, numbers,
 which count belongs to which name, and topics such as Telegram or crypto mining. Free wording
 around the facts is not checked.
 

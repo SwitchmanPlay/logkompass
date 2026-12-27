@@ -5,10 +5,11 @@
     python pc_backup.py verify                   # decrypt everything and check it
     python pc_backup.py restore --out new.db     # rebuild a database from the copy
 
-One file per finished UTC day (events-YYYY-MM-DD.jsonl.gz.gpg) plus one per month for the
-small tables. The plain text exists only in memory. Each file is decrypted again and
-compared before it counts. A copy is never replaced by one with fewer rows and never
-deleted, so it stays complete even if the server deletes old events one day.
+One file per finished UTC day (events-YYYY-MM-DD.jsonl.gz.gpg) plus a new one every week for
+the small tables (tables-YYYY-MM-DD). The plain text exists only in memory. Each file is
+decrypted again and compared before it counts. A copy is never replaced by one with fewer
+rows and never deleted, so it stays complete even if the server deletes old events one day.
+The files are the truth: manifest.json is only a list of them and is rebuilt if it is lost.
 
 Settings are in config.json next to the key, outside the repository:
     {"ssh": ["-p", "22", "user@host"], "target": "D:/backup", "gpg": "gpg", "db": "/path/on/server.db"}
@@ -34,6 +35,7 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("LOGKOMPASS_BACKUP_HOME", Path.home() / ".logkompass-backup"))
 WARN_AFTER_DAYS = 3
+TABLES_EVERY_DAYS = 7
 SMALL_TABLES = ("actors", "digests", "findings", "state")
 DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -53,7 +55,8 @@ else:
             "select sql from sqlite_master where tbl_name=? and sql is not null order by type desc", (t,))]
         where, args = ("", ()) if what == "small" else (" where ts >= ? and ts < ? order by id", (what, what + "U"))
         cur = c.execute("select * from " + t + where, args)
-        head = {"table": t, "sql": sql, "columns": [d[0] for d in cur.description]}
+        head = {"table": t, "sql": sql, "columns": [d[0] for d in cur.description],
+                "version": c.execute("pragma user_version").fetchone()[0]}
         out.write((json.dumps(head) + "\n").encode())
         for row in cur:
             out.write((json.dumps(row) + "\n").encode())
@@ -86,10 +89,11 @@ def ask_server(cfg: dict, what: str) -> bytes:
 
 def gpg(cfg: dict, args: list[str], data: bytes) -> bytes:
     done = subprocess.run(
-        [cfg.get("gpg", "gpg"), "--homedir", (HOME / "gnupg").as_posix(), "--batch", "--quiet", "--yes",
+        # Relative paths, because the gpg that comes with Git does not know "C:".
+        [cfg.get("gpg", "gpg"), "--homedir", "gnupg", "--batch", "--quiet", "--yes",
          "--no-symkey-cache", "--pinentry-mode", "loopback",
-         "--passphrase-file", (HOME / "backup-key.txt").as_posix(), *args],
-        input=data, capture_output=True, creationflags=NO_WINDOW,
+         "--passphrase-file", "backup-key.txt", *args],
+        input=data, capture_output=True, creationflags=NO_WINDOW, cwd=HOME,
     )
     if done.returncode:
         raise BackupError(f"gpg failed: {done.stderr.decode('utf-8', 'replace').strip()[:300]}")
@@ -102,6 +106,8 @@ def encrypt(cfg: dict, data: bytes) -> bytes:
 
 
 def decrypt(cfg: dict, path: Path) -> bytes:
+    if not path.is_file():
+        raise BackupError(f"{path.name} is missing")
     return gpg(cfg, ["--decrypt"], path.read_bytes())
 
 
@@ -126,6 +132,19 @@ def digest(packed: bytes) -> str:
     return hashlib.sha256(gzip.decompress(packed)).hexdigest()
 
 
+def describe(name: str, packed: bytes) -> dict:
+    """The manifest entry of one file. Its events have to be from the day in its name."""
+    rows = 0
+    day = name.removeprefix("events-")[:10] if name.startswith("events-") else None
+    for header, items in read_rows(packed):
+        rows += len(items)
+        if day:
+            ts = header["columns"].index("ts")
+            if any(not str(item[ts]).startswith(day) for item in items):
+                raise BackupError(f"{name} holds events of another day")
+    return {"rows": rows, "sha256": digest(packed)}
+
+
 def write_file(path: Path, data: bytes) -> None:
     temp = path.with_name(path.name + ".part")
     with temp.open("wb") as handle:
@@ -138,7 +157,7 @@ def write_file(path: Path, data: bytes) -> None:
 def save(cfg: dict, name: str, packed: bytes) -> dict:
     """Encrypt, read back from the disk, compare, and only then give it its real name."""
     target = Path(cfg["target"])
-    entry = {"rows": sum(len(rows) for _, rows in read_rows(packed)), "sha256": digest(packed)}
+    entry = describe(name, packed)
     fresh = target / f"{name}.new"
     write_file(fresh, encrypt(cfg, packed))
     if digest(decrypt(cfg, fresh)) != entry["sha256"]:
@@ -149,14 +168,42 @@ def save(cfg: dict, name: str, packed: bytes) -> dict:
 
 
 def load_manifest(target: Path) -> dict:
-    path = target / "manifest.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    try:
+        return json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_manifest(target: Path, manifest: dict) -> None:
+    write_file(target / "manifest.json", json.dumps(manifest, indent=1, sort_keys=True).encode())
+
+
+def open_file(cfg: dict, manifest: dict, name: str) -> bytes:
+    """Decrypt one file. If it is good but unknown or newer than its entry, fix the entry."""
+    target = Path(cfg["target"])
+    packed = decrypt(cfg, target / name)
+    known = manifest.get(name)
+    if known and digest(packed) == known["sha256"]:
+        return packed
+    entry = describe(name, packed)
+    if known and entry["rows"] < known["rows"]:
+        raise BackupError(f"{name} has {entry['rows']} rows, there were {known['rows']}")
+    manifest[name] = entry
+    save_manifest(target, manifest)
+    return packed
+
+
+def add_unlisted(cfg: dict, manifest: dict) -> None:
+    for path in sorted(Path(cfg["target"]).glob("*.jsonl.gz.gpg")):
+        if path.name not in manifest:
+            open_file(cfg, manifest, path.name)
 
 
 def run(cfg: dict, now: datetime) -> dict:
     target = Path(cfg["target"])
     target.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest(target)
+    add_unlisted(cfg, manifest)
     on_server = json.loads(ask_server(cfg, "days"))
     # The collector needs a moment after midnight to pick up the last lines of a day.
     newest = (now - timedelta(days=1, hours=2)).date().isoformat()
@@ -171,11 +218,16 @@ def run(cfg: dict, now: datetime) -> dict:
         if got < rows:
             raise BackupError(f"{day}: {got} of {rows} events arrived")
         manifest[name] = save(cfg, name, packed)
-        write_file(target / "manifest.json", json.dumps(manifest, indent=1, sort_keys=True).encode())
+        save_manifest(target, manifest)
         fetched += 1
-    name = f"tables-{now:%Y-%m}.jsonl.gz.gpg"
-    manifest[name] = save(cfg, name, ask_server(cfg, "small"))
-    write_file(target / "manifest.json", json.dumps(manifest, indent=1, sort_keys=True).encode())
+    recent = f"tables-{now - timedelta(days=TABLES_EVERY_DAYS - 1):%Y-%m-%d}"
+    if not any(n >= recent for n in manifest if n.startswith("tables-")):
+        name = f"tables-{now:%Y-%m-%d}.jsonl.gz.gpg"
+        manifest[name] = save(cfg, name, ask_server(cfg, "small"))
+        save_manifest(target, manifest)
+    missing = [n for n in manifest if not (target / n).is_file()]
+    if missing:
+        raise BackupError(f"{len(missing)} files are gone, the first is {min(missing)}")
     days = [n for n in manifest if n.startswith("events-")]
     return {"new_days": fetched, "days": len(days), "events": sum(manifest[n]["rows"] for n in days)}
 
@@ -183,10 +235,38 @@ def run(cfg: dict, now: datetime) -> dict:
 def verify(cfg: dict) -> dict:
     target = Path(cfg["target"])
     manifest = load_manifest(target)
-    for name, entry in manifest.items():
-        if digest(decrypt(cfg, target / name)) != entry["sha256"]:
-            raise BackupError(f"{name} is damaged")
+    add_unlisted(cfg, manifest)
+    for name in sorted(manifest):
+        open_file(cfg, manifest, name)
     return {"files_ok": len(manifest)}
+
+
+def insert(conn: sqlite3.Connection, table: str, columns: list[str], rows: list[list]) -> int:
+    present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    for column in columns:
+        if column not in present:
+            conn.execute(f'ALTER TABLE {table} ADD COLUMN "{column}"')
+
+    def statement(names: list[str], how: str) -> str:
+        quoted = ",".join(f'"{name}"' for name in names)
+        return f"INSERT {how} INTO {table} ({quoted}) VALUES ({','.join('?' * len(names))})"
+
+    before = conn.total_changes
+    conn.execute("SAVEPOINT day")
+    try:
+        conn.executemany(statement(columns, ""), rows)
+    except sqlite3.IntegrityError:
+        # The server database was rebuilt once, so its ids started again. Those events get
+        # new ids; the same event twice is still stored once.
+        conn.execute("ROLLBACK TO day")
+        if table != "events":
+            raise
+        before = conn.total_changes
+        at = columns.index("id")
+        rest = columns[:at] + columns[at + 1 :]
+        conn.executemany(statement(rest, "OR IGNORE"), [r[:at] + r[at + 1 :] for r in rows])
+    conn.execute("RELEASE day")
+    return conn.total_changes - before
 
 
 def restore(cfg: dict, out: Path) -> dict:
@@ -194,17 +274,17 @@ def restore(cfg: dict, out: Path) -> dict:
         raise BackupError(f"{out} already exists")
     target = Path(cfg["target"])
     manifest = load_manifest(target)
+    add_unlisted(cfg, manifest)
     if not manifest:
-        raise BackupError("no manifest, nothing to restore")
+        raise BackupError("no files, nothing to restore")
     tables = max((n for n in manifest if n.startswith("tables-")), default=None)
     counts: dict[str, int] = {}
     with contextlib.closing(sqlite3.connect(out)) as conn:
-        for name in [tables, *sorted(n for n in manifest if n.startswith("events-"))]:
+        # The newest day first: it has the newest table layout.
+        for name in [tables, *sorted((n for n in manifest if n.startswith("events-")), reverse=True)]:
             if name is None:
                 continue
-            packed = decrypt(cfg, target / name)
-            if digest(packed) != manifest[name]["sha256"]:
-                raise BackupError(f"{name} is damaged")
+            packed = open_file(cfg, manifest, name)
             with conn:
                 for header, rows in read_rows(packed):
                     table = header["table"]
@@ -214,11 +294,8 @@ def restore(cfg: dict, out: Path) -> dict:
                         for sql in header["sql"]:  # the table first, then its indexes
                             conn.execute(sql)
                         counts[table] = 0
-                    marks = ",".join("?" * len(header["columns"]))
-                    columns = ",".join(f'"{c}"' for c in header["columns"])
-                    conn.executemany(f"INSERT INTO {table} ({columns}) VALUES ({marks})", rows)
-                    counts[table] += len(rows)
-        conn.execute("PRAGMA user_version = 2")
+                        conn.execute(f"PRAGMA user_version = {int(header['version'])}")
+                    counts[table] += insert(conn, table, header["columns"], rows)
         conn.commit()
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise BackupError("the restored database is not intact")
@@ -232,8 +309,10 @@ def log(text: str) -> None:
 
 def warn_if_old(now: datetime) -> None:
     """A backup that fails silently is no backup: show a message after a few days."""
-    marker = HOME / "last-success.txt"
-    last = datetime.fromisoformat(marker.read_text().strip()) if marker.is_file() else None
+    try:
+        last = datetime.fromisoformat((HOME / "last-success.txt").read_text().strip())
+    except (OSError, ValueError):
+        last = None
     if os.name == "nt" and (last is None or now - last > timedelta(days=WARN_AFTER_DAYS)):
         since = f"{last:%d %b %Y}" if last else "never"
         subprocess.run(

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -22,7 +23,8 @@ from .util import REASONING_RE, day_bounds, iso, parse_iso
 LABELS = ("Today", "What they wanted", "Logins they tried", "Odd find", "For you")
 MODEL_LINES = 4  # the last line is a fact about the setup, so it is not left to a model
 FOR_YOU = "Nothing to do. All of this happened inside the trap, not on a real system."
-MAX_COMMAND = 4000  # some commands are whole scripts, the start says enough
+MAX_COMMAND = 2000  # some commands are whole scripts, the start says enough
+TIME_LIMIT = 300  # seconds for reading one day; hostile commands must not cost the whole briefing
 MAX_WORDS = 45
 
 
@@ -115,13 +117,14 @@ GOALS = (
     ),
     _goal(
         "defence",
-        r"(?:pkill|killall|systemctl stop|service)[^;\n]{0,30}(?:iptables|firewall|ufw|selinux)|iptables -F|setenforce 0",
+        r"(?:pkill|killall|systemctl (?:stop|disable|mask))[^;\n]{0,30}(?:iptables|firewall|ufw|selinux)"
+        r"|service (?:iptables|firewalld|ufw) stop|ufw disable|iptables -F|setenforce 0",
         "tried to switch off the firewall",
         2,
     ),
     _goal(
         "restart",
-        r"\bcrontab\b|/etc/cron|rc\.local|systemctl enable",
+        r"(?<!/)\bcrontab\b(?!\s+-[lr])|(?:>\s*|\b(?:cp|mv|tee) [^;\n]{0,80})/etc/(?:cron|rc)|systemctl enable",
         "tried to start again by themselves after a reboot",
         2,
     ),
@@ -215,6 +218,8 @@ THEMES = {
     "a media server": {"plex", "jellyfin", "emby", "sonarr", "radarr", "kodi"},
 }
 SAFE_LITERAL = re.compile(r"[A-Za-z0-9!@#$%^&*_+=-]{1,20}")
+# Telegram turns @name, #word and $WORD into links. "P@ssw0rd" is fine.
+TAG_RE = re.compile(r"(?<![A-Za-z0-9])[@#$]")
 
 # A topic may only be mentioned if the facts for that line mention it too.
 TOPICS = {
@@ -251,12 +256,18 @@ JARGON_RE = re.compile(
 )
 # The shell is fake, so nobody got anything.
 SUCCESS_RE = re.compile(
-    r"\b(?:stole|stolen|compromised|infected|breached|hijacked|took over|taken over|managed to|succeeded)\b",
+    r"\b(?:stole|stolen|compromised|infected|breached|hijacked|took over|taken over|managed to|succeeded"
+    r"|broke in(?:to)?|broken into|hacked|cracked|deleted|destroyed|wiped|damaged|accessed|got into|gotten into"
+    r"|(?:gain|gained|got|obtained|took) (?:full )?(?:access|control))\b",
     re.I,
+)
+NO_HARM_RE = re.compile(
+    r"\bnothing (?:was|got|is) (?:really |actually )?(?:stolen|damaged|deleted|destroyed)\b", re.I
 )
 VOICE_RE = re.compile(
     r"\b(?:I|me|my|mine|we|our)\b|\bbreakfast\b|\bhoneypot owner\b"
-    r"|\b(?:sp(?:y|ies)|secret|agents?|hub|mafia|gang|state-sponsored|government|nation|elite|mastermind)\b"
+    r"|\b(?:sp(?:y|ies)|secret|agents?|hub|mafia|gang|state-sponsored|government|nation|elite|mastermind)\b",
+    re.I,
 )
 MOSTLY_RE = re.compile(r"\b(?:mostly|mainly|usually|chiefly|paired|together with|combined)\b", re.I)
 # Only the week before is compared, and only in the words given.
@@ -266,6 +277,32 @@ OTHER_DAYS_RE = re.compile(
 LABEL_RE = re.compile(rf"^(?:line \d|{'|'.join(LABELS)})\s*[:.)-]\s*", re.I)
 MARKUP_RE = re.compile(r"^\s*(?:[-*+•]\s+|\d[.)]\s+|#+\s+)|\*\*")
 QUOTED_RE = re.compile(r'"([^"\n]*)"')
+# Names belong in double quotes, where they are checked. Telegram would link @name and /word.
+OTHER_QUOTES_RE = re.compile(r"(?<!\w)'[^'\n]+'(?!\w)|`|@|(?<!\w)[/#$]\w")
+# "123456" ... with the user name "root": a claim that the two belong together.
+JOINED_RE = re.compile(
+    r"\b(?:with|on|under|for|against|as)[\s,:]+"
+    r"(?:(?:the|a|an|user|users|names?|usernames?|accounts?|logins?|passwords?|mostly|mainly|usually)[\s,:]+)*$",
+    re.I,
+)
+FAVOURITE_RE = re.compile(
+    r"\b(?:favou?rite|top|number one|most(?: often)?(?: |-)(?:tried|common|popular|used))\b"
+    r"(?:\s+(passwords?|user ?names?|names?|logins?))?",
+    re.I,
+)
+USUAL_RE = re.compile(r"\b(?:(more|busier|louder)|(?:fewer|less|quieter|calmer))(?: \w+)? than usual\b", re.I)
+# Which count of the "today" facts a number in the first line talks about.
+TODAY_NOUNS = (
+    ("visits", r"visit|connection|knock|call"),
+    ("addresses", r"address|source|place"),
+    ("commands_typed", r"command"),
+    ("times_let_in", r"time|login|let in|entr"),
+)
+FILLER = {
+    "tried", "their", "which", "would", "could", "this", "that", "these", "them", "they", "from",
+    "with", "into", "someone", "somebody", "else", "already", "what", "kind", "times", "address",
+    "addresses", "asked", "such", "own", "have", "more", "were", "where", "without", "today",
+}
 
 SYSTEM_PROMPT = """You write a short daily story about a honeypot: a fake server that attackers break
 into while everything they do is recorded. The reader is its owner, a student who reads it
@@ -327,7 +364,7 @@ def is_quotable(value: str | None) -> bool:
     """Short and plain. Three words glued together could already be an instruction."""
     if not value or not SAFE_LITERAL.fullmatch(value):
         return False
-    return len(re.findall(r"[A-Za-z]{2,}", value)) <= 2
+    return not TAG_RE.search(value) and len(re.findall(r"[A-Za-z]{2,}", value)) <= 2
 
 
 def _top(events: Iterable[Event], attribute: str, limit: int = 5) -> list[dict]:
@@ -361,27 +398,39 @@ def build_story(
     """The checked facts of one honeypot day, or None if this is not a honeypot."""
     if not any(event.kind in COWRIE_KINDS for event in events):
         return None
+    deadline = time.monotonic() + TIME_LIMIT
     commands = [event for event in events if event.command]
     times: Counter[str] = Counter()
     sources: dict[str, set] = defaultdict(set)
     typed: Counter[str] = Counter()
     seen: dict[str, list[Goal]] = {}
     for event in commands:
-        text = str(event.command)
+        text = str(event.command)[:MAX_COMMAND]
         if text not in seen:
+            if time.monotonic() > deadline:
+                raise TimeoutError("reading the commands takes too long")
             seen[text] = goals_of(text)
         for goal in seen[text]:
             times[goal.key] += 1
             sources[goal.key].add(event.ip)
         typed[text.strip()] += 1
 
-    past = list(past_commands)
-    known = {goal.key for text in past for goal in goals_of(text)}
+    # Look back only until every goal of today was found, usually a few commands.
+    missing = {key for key in times if times[key]}
+    had_past = False
+    for text in past_commands:
+        had_past = True
+        if not missing:
+            break
+        if time.monotonic() > deadline:
+            missing = set()  # unknown is not new
+            break
+        missing -= {goal.key for goal in goals_of(text)}
     # Bots ask the same things every day, so the order moves on daily. News comes first.
     turn = date.fromisoformat(day).toordinal()
     order = {goal.key: (index + turn) % len(GOALS) for index, goal in enumerate(GOALS)}
     present = [goal for goal in GOALS if times[goal.key]]
-    new = {goal.key for goal in present if past and goal.key not in known}
+    new = {goal.key for goal in present if had_past and goal.key in missing}
     present.sort(key=lambda g: (g.key not in new, -g.interest, order[g.key]))
     wanted = []
     for goal in present:
@@ -389,7 +438,7 @@ def build_story(
         if goal.key in new:
             item["note"] = "first time in a week"
         example = max(goal.examples, key=lambda text: typed[text], default="")
-        if typed[example]:
+        if example and typed[example]:
             item |= {"command": example, "command_typed": typed[example]}
         wanted.append((goal, item))
 
@@ -397,9 +446,10 @@ def build_story(
     logins = [event for event in events if event.password is not None]
     passwords = _top(logins, "password")
     for item in passwords:
-        with_names = Counter(e.username for e in logins if e.password == item["text"])
-        name, count = with_names.most_common(1)[0]
-        if is_quotable(name) and count * 2 > item["tries"]:
+        same = [e for e in logins if e.password == item["text"]]
+        name, count = Counter(e.username for e in same).most_common(1)[0]
+        shared = len({e.ip for e in same if e.username == name}) > 1
+        if shared and is_quotable(name) and count * 2 > item["tries"]:
             item["mostly_with"] = name
     odd = [item for goal, item in wanted[2:] if goal.interest == 3]
     names = Counter(event.username for event in logins if event.username)
@@ -442,9 +492,13 @@ def build_story(
     return story
 
 
-def past_week(store, day: str) -> list[str]:
-    start = parse_iso(day_bounds(day)[0])
-    return store.distinct_commands_between(iso(start - timedelta(days=7)), iso(start))
+def past_week(store, day: str) -> Iterable[str]:
+    """The commands of the week before, newest day first, one day in memory at a time."""
+    end = parse_iso(day_bounds(day)[0])
+    for _ in range(7):
+        start = end - timedelta(days=1)
+        yield from store.distinct_commands_between(iso(start), iso(end), MAX_COMMAND)
+        end = start
 
 
 def build_prompt(story: dict) -> str:
@@ -457,6 +511,7 @@ def build_prompt(story: dict) -> str:
 def answer_lines(text: str) -> list[str] | None:
     """The four lines without decoration the model added anyway."""
     text = re.sub(r"[\u201c\u201d\u201e\u00ab\u00bb]", '"', text or "")
+    text = re.sub(r"[\u2018\u2019]", "'", text)
     lines = [
         LABEL_RE.sub("", MARKUP_RE.sub("", line).strip()).strip() for line in text.splitlines()
     ]
@@ -478,6 +533,71 @@ def _entries(value) -> Iterable[dict]:
             yield from _entries(item)
 
 
+def _bare(name: str, known) -> str:
+    """The model likes to put the comma inside the quotes."""
+    return name if name in known else name.rstrip(".,;:!?")
+
+
+def _words(text: str) -> set[str]:
+    return {word[:5] for word in re.findall(r"[a-z]{4,}", text.lower()) if word not in FILLER}
+
+
+def _fits_a_fact(sentence: str, number: re.Match, entries: list[dict]) -> bool:
+    """A count without a quoted name has to belong to the fact the sentence is about."""
+    said = _words(sentence)
+    facts = [e for e in entries if "what" in e]
+    scores = [len(said & _words(e["what"])) for e in facts]
+    best = max(scores, default=0)
+    of_addresses = re.match(r" (?:\w+ )?address", sentence[number.end() :], re.I)
+    key = "addresses" if of_addresses else "times"
+    value = float(number.group(0).replace(",", ""))
+    return best > 0 and any(
+        s == best and e.get(key) == value for s, e in zip(scores, facts, strict=True)
+    )
+
+
+def _check_today(line: str, today: dict) -> str | None:
+    numbers = list(NUMBER_RE.finditer(line))
+    for i, number in enumerate(numbers):
+        end = numbers[i + 1].start() if i + 1 < len(numbers) else len(line)
+        after = line[number.end() : end]
+        hits = [
+            (found.start(), key)
+            for key, noun in TODAY_NOUNS
+            if (found := re.search(rf"\b(?:{noun})", after, re.I))
+        ]
+        if not hits or today[min(hits)[1]] != float(number.group(0).replace(",", "")):
+            return f"a number that counts something else: {number.group(0)}"
+    return None
+
+
+def _check_logins(line: str, part: dict) -> str | None:
+    """Who belongs to whom, and who is really number one."""
+    passwords, names = part["passwords"], part["user_names"]
+    known = {item["text"] for item in passwords + names}
+    pairs = {(i["text"], i["mostly_with"]) for i in passwords if "mostly_with" in i}
+    pairs |= {(b, a) for a, b in pairs}
+    quotes = list(QUOTED_RE.finditer(line))
+    for left, right in zip(quotes, quotes[1:], strict=False):
+        between = line[left.end() : right.start()]
+        pair = (_bare(left.group(1), known), _bare(right.group(1), known))
+        if JOINED_RE.search(between) and pair not in pairs:
+            return "pairs a password with a user name without evidence"
+    for match in FAVOURITE_RE.finditer(QUOTED_RE.sub(lambda m: "\0" * len(m.group(0)), line)):
+        if not quotes:
+            break
+        nearest = min(
+            quotes,
+            key=lambda q: q.start() - match.end() if q.start() >= match.end() else match.start() - q.end(),
+        )
+        role = (match.group(1) or "").lower()
+        lists = [passwords] if role.startswith("pass") else [names] if "name" in role else [passwords, names]
+        first = {i["text"] for items in lists for i in items if i["tries"] == items[0]["tries"]}
+        if _bare(nearest.group(1), known) not in first:
+            return "calls something the favourite that is not number one"
+    return None
+
+
 def _check_line(index: int, line: str, part, compared: str | None) -> str | None:
     entries = list(_entries(part))
     # The same word can be a password and a user name, each with its own count.
@@ -496,11 +616,13 @@ def _check_line(index: int, line: str, part, compared: str | None) -> str | None
 
     quoted = []
     for text in QUOTED_RE.findall(line):
-        name = text if text in counts else text.rstrip(".,;:!?")
+        name = _bare(text, counts)
         if name not in counts:
             return f"quotes something that is not in the facts: {ascii(text)[:40]}"
         quoted.append(name)
-    plain = QUOTED_RE.sub(" · ", line)
+    plain = NO_HARM_RE.sub(" ", QUOTED_RE.sub(" · ", line))
+    if OTHER_QUOTES_RE.search(plain):
+        return "a name or command outside double quotes"
 
     for pattern, reason in (
         (JARGON_RE, "jargon"),
@@ -517,11 +639,19 @@ def _check_line(index: int, line: str, part, compared: str | None) -> str | None
 
     # A count in the same sentence as quoted names has to belong to one of them, in order.
     allowed = {float(v) for e in entries for v in e.values() if isinstance(v, int)}
+    before: list[str] = []
     for sentence in re.split(r"(?<=[.!?;])\s+", line):
-        names = [n if n in counts else n.rstrip(".,;:!?") for n in QUOTED_RE.findall(sentence)]
-        numbers = [
-            float(n.replace(",", "")) for n in NUMBER_RE.findall(QUOTED_RE.sub(" · ", sentence))
-        ]
+        names = [_bare(n, counts) for n in QUOTED_RE.findall(sentence)]
+        bare = QUOTED_RE.sub(" · ", sentence)
+        found = list(NUMBER_RE.finditer(bare))
+        numbers = [float(n.group(0).replace(",", "")) for n in found]
+        if not names and index:
+            # "It was tried 6 times" talks about the names of the sentence before.
+            carried = set().union(*(counts[name] for name in before))
+            for value, number in zip(numbers, found, strict=True):
+                if value not in carried and not _fits_a_fact(bare, number, entries):
+                    return f"a number that counts something else: {number.group(0)}"
+        before = names or before
         owned = [counts.get(name, set()) for name in names]
         if names and not set(numbers) <= set().union(*owned):
             return "gives a name a count that is not its own"
@@ -531,10 +661,18 @@ def _check_line(index: int, line: str, part, compared: str | None) -> str | None
             return "gives a name the count of another one"
     pairs = {(e["text"], e["mostly_with"]) for e in entries if "mostly_with" in e}
     for match in MOSTLY_RE.finditer(line):
-        before = QUOTED_RE.findall(line[: match.start()])
-        after = QUOTED_RE.findall(line[match.end() :])
-        if not before or not after or (before[-1], after[0].rstrip(".,;:!?")) not in pairs:
+        left = QUOTED_RE.findall(line[: match.start()])
+        right = QUOTED_RE.findall(line[match.end() :])
+        if not left or not right or (_bare(left[-1], counts), _bare(right[0], counts)) not in pairs:
             return "pairs a password with a user name without evidence"
+    problem = _check_today(plain, part) if index == 0 else _check_logins(line, part) if index == 2 else None
+    if problem:
+        return problem
+    if index == 0:
+        for match in USUAL_RE.finditer(plain):
+            if ("busier" if match.group(1) else "quieter") not in (compared or ""):
+                return "compares the day with others wrongly"
+        plain = USUAL_RE.sub(" ", plain)
     places = {code: None for name, code in COUNTRIES.items() if name in facts_text}
     problem = find_problem({"allowed": sorted(allowed), "countries": places}, [plain])
     if problem:

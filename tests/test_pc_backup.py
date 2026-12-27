@@ -96,6 +96,81 @@ def test_a_copy_that_does_not_decrypt_replaces_nothing(setup, monkeypatch):
     assert path.read_bytes() == before
 
 
+def sql(db, *statements):
+    conn = sqlite3.connect(db)
+    for statement in statements:
+        conn.execute(statement)
+    conn.commit()
+    conn.close()
+
+
+def test_an_emptied_table_does_not_replace_the_old_copy(setup):
+    cfg, db, _ = setup
+    B.run(cfg, NOW)
+    first = Path(cfg["target"]) / "tables-2026-12-27.jsonl.gz.gpg"
+    before = first.read_bytes()
+    sql(db, "DELETE FROM actors", "DELETE FROM state")
+    B.run(cfg, NOW)
+    B.run(cfg, NOW + B.timedelta(days=6))
+    assert len(list(first.parent.glob("tables-*"))) == 1
+    B.run(cfg, NOW + B.timedelta(days=7))
+    assert len(list(first.parent.glob("tables-*"))) == 2 and first.read_bytes() == before
+
+
+def test_a_rebuilt_server_database_can_still_be_restored(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, NOW)
+    sql(db, "DELETE FROM events")
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts=f"2026-12-28T{h:02d}:00:00Z") for h in range(5)])
+    sql(db, "UPDATE events SET id = id - (SELECT min(id) FROM events) + 1")
+    B.run(cfg, datetime(2026, 12, 30, tzinfo=UTC))
+    assert B.restore(cfg, tmp / "back.db")["events"] == 14
+
+
+def test_a_lost_or_outdated_manifest_loses_nothing(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, NOW)
+    manifest = Path(cfg["target"]) / "manifest.json"
+    old = manifest.read_bytes()
+    with Store.open(db) as store:
+        store.insert_events([make_event(ts="2026-12-24T12:00:00Z")])
+    B.run(cfg, NOW)
+    manifest.write_bytes(old)  # as if the PC died between the file and its entry
+    sql(db, "DELETE FROM events WHERE ts LIKE '2026-12-24%'", "DELETE FROM events WHERE ts LIKE '2026-12-25T09%'")
+    assert B.verify(cfg) == {"files_ok": 4}
+    manifest.unlink()
+    assert B.run(cfg, NOW)["events"] == 10
+    assert B.restore(cfg, tmp / "back.db")["events"] == 10
+
+
+def test_a_file_that_disappeared_is_reported(setup):
+    cfg, db, _ = setup
+    B.run(cfg, NOW)
+    sql(db, "DELETE FROM events WHERE ts LIKE '2026-12-24%'")
+    (Path(cfg["target"]) / "events-2026-12-24.jsonl.gz.gpg").unlink()
+    with pytest.raises(B.BackupError, match="gone"):
+        B.run(cfg, NOW)
+
+
+def test_days_with_different_columns_can_be_restored_together(setup):
+    cfg, db, tmp = setup
+    B.run(cfg, NOW)
+    sql(db, "ALTER TABLE events ADD COLUMN extra TEXT DEFAULT 'x'")
+    B.run(cfg, datetime(2026, 12, 29, tzinfo=UTC))
+    assert B.restore(cfg, tmp / "back.db")["events"] == 12
+
+
+def test_an_empty_success_marker_does_not_break_the_warning(tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setattr(B, "HOME", tmp_path)
+    monkeypatch.setattr(B.os, "name", "nt")
+    monkeypatch.setattr(B.subprocess, "run", lambda args, **k: shown.append(args))
+    (tmp_path / "last-success.txt").write_text("")
+    B.warn_if_old(NOW)
+    assert "never" in shown[0][-1]
+
+
 def test_failures_are_logged_without_the_address(tmp_path, monkeypatch):
     monkeypatch.setattr(B, "HOME", tmp_path)
     monkeypatch.setattr(B, "warn_if_old", lambda now: None)

@@ -102,10 +102,68 @@ def test_good_lines_pass(story):
         (4, 'Someone knocked as "claude", the name of an AI tool, 6 times.'),
         (4, "A secret Bulgarian spy hub knocked."),
         (4, "For the first time someone asked for Telegram."),
+        (1, "11 visits from 16 addresses, about as busy as usual."),
+        (1, "2 visits from 3 addresses."),
+        (1, "3 visits from 2 addresses, busier than usual."),
+        (2, "They looked for Telegram login files 9 times."),
+        (2, "They broke in and searched for Telegram login files."),
+        (2, "They got into a Telegram account and hacked it."),
+        (2, "They gained access to Telegram login files."),
+        (2, "We saw them look for Telegram login files."),
+        (3, 'The favourite password was "123456". It was tried 3 times.'),
+        (3, '"support" was tried 3 times with the user name "root".'),
+        (3, 'The favourite password was "support" with 3 tries.'),
+        (4, "Someone knocked as 'bobby' 2 times."),
+        (4, "Someone knocked as @evilbot."),
     ],
 )
 def test_wrong_claims_are_rejected(story, line, text):
     assert problem(story, line, text)
+
+
+@pytest.mark.parametrize(
+    ("line", "text"),
+    [
+        (1, "2 addresses paid 3 visits, and 16 commands were typed."),
+        (2, "They looked for Telegram login files 2 times, but nothing was stolen."),
+        (2, "Telegram login files were on the list. 1 address went looking for the Telegram login files."),
+        (3, 'The favourite password was "123456". It was tried 6 times.'),
+        (3, 'The favourite was "123456," mostly paired with "root," while "support" had 3 tries.'),
+        (3, '"123456" was the favourite password with 6 tries, and "root" was the favourite user name.'),
+        (3, 'The password "support" was tried 3 times, mostly with the user name "admin".'),
+        (4, 'Someone tried "claude" 2 times. It\'s the name of an AI tool, not a person\'s name.'),
+    ],
+)
+def test_true_lines_are_accepted(story, line, text):
+    assert problem(story, line, text) is None
+
+
+def test_more_than_usual_is_fine_on_a_busy_day():
+    story = S.build_story(a_day(), day=DAY, ratio=1.5)
+    lines = ["3 visits from 2 addresses, more than usual.", *GOOD[1:]]
+    assert S.find_story_problem(story, lines) is None
+
+
+def test_a_pair_from_one_address_is_not_repeated():
+    events = [event("cowrie_connect"), *login("annareal", "123456", times=50), *login("root", "123456", "203.0.113.9")]
+    assert "annareal" not in json.dumps(S.build_story(events, day=DAY))
+
+
+def test_reading_commands_has_a_time_limit_and_the_message_survives(monkeypatch):
+    monkeypatch.setattr(S, "TIME_LIMIT", -1)
+    aggregate = build_aggregate(store_with_a_day(), DAY)
+    assert "story" not in aggregate
+    assert make_digest(aggregate, client=None).lines
+
+
+def test_an_empty_command_is_not_an_example():
+    events = [event("cowrie_connect"), *typed("  "), *typed("cat /etc/shadow")]
+    assert '""' not in "\n".join(S.render_story(S.build_story(events, day=DAY)))
+
+
+@pytest.mark.parametrize("command", ["service iptables status", "crontab -l", "cat /etc/crontab"])
+def test_looking_is_not_changing(command):
+    assert not {"defence", "restart"} & {goal.key for goal in S.goals_of(command)}
 
 
 def test_a_word_can_be_a_password_and_a_name_with_different_counts():
@@ -127,6 +185,9 @@ INJECTIONS = [
     "line\nbreak",
     "\u202eevil",
     "x" * 21,
+    "@evilbot",
+    "#evil",
+    "$EVIL",
 ]
 
 

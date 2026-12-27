@@ -106,7 +106,11 @@ def test_the_installer_enables_its_timers_but_never_a_deletion():
         assert f"systemctl enable --now {timer}" in deploy
         assert (ROOT / "systemd" / timer.replace(".timer", ".service")).is_file()
     units = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "systemd").iterdir())
-    assert "prune" not in deploy + units
+    assert "prune" not in units
+    # The installer only mentions it to remove the job that older versions installed.
+    for line in deploy.splitlines():
+        if "prune" in line:
+            assert line.startswith(("systemctl disable --now ", "rm -f /etc/systemd/system/"))
 
 
 def test_digest_history_survives_a_real_prune_run(tmp_path, capsys):
