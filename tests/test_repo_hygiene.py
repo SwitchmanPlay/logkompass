@@ -30,13 +30,14 @@ def test_the_example_config_loads_and_skips_what_is_gone():
     cfg = Config.from_dict(data, env=env)
     assert [p.model for p in cfg.providers] == [
         "qwen3-27b",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3.5-lightning:free",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "openrouter/free",
         "google/gemma-4-31b-it:free",
         "google/gemma-4-26b-a4b-it:free",
     ]
-    nemotron = cfg.providers[1]
-    assert nemotron.extra_body == {"reasoning": {"enabled": False}}
+    assert all(p.extra_body == {"reasoning": {"enabled": False}} for p in cfg.providers[1:4])
     assert min(p.max_tokens for p in cfg.providers[1:]) > 700
 
 

@@ -2,7 +2,7 @@
 
 SSH authentication log triage for a single small server. Deterministic rules find the
 signal, an LLM writes five lines of English, systemd runs it every 15 minutes,
-SQLite keeps 90 days of history. No agent, no cloud log pipeline.
+SQLite keeps the history. No agent, no cloud log pipeline.
 
 ## 🍯 Live SSH honeypot
 
@@ -85,6 +85,23 @@ normalise today's detection and re-running the rules is stable.
 
 ## Example digest
 
+On a honeypot the briefing tells what attackers were after:
+
+```
+Today: 3778 visits from 140 addresses, about as busy as usual.
+
+What they wanted: They looked for Telegram login files to take over accounts and checked for
+a running crypto miner with "ps | grep '[Mm]iner'".
+
+Logins they tried: The password "123456" was tried 204 times, and "root" was tried 1148 times.
+
+Odd find: Odd guest of the day: someone knocked as "claude", the name of an AI tool, 22 times.
+
+For you: Nothing to do. All of this happened inside the trap, not on a real system.
+```
+
+On a normal server it stays a short security summary:
+
 ```
 LogKompass canary-01, 2026-09-20
 
@@ -123,7 +140,7 @@ logkompass aggregate --day today       # the JSON the model gets to see
 logkompass digest --day today --notify telegram
 logkompass probe                       # health check: logs, db, digests, geoip, notify, models
 logkompass stats --mask                # totals, parse rate, top talkers
-logkompass prune                       # delete what is older than retention_days
+logkompass prune                       # by hand only: delete what is older than retention_days
 ```
 
 ```bash
@@ -132,7 +149,7 @@ python tools/clean_findings.py --config config.toml       # once after upgrading
 ```
 
 Deployment is `sudo bash scripts/deploy.sh`: service user, venv, systemd timer every 15
-minutes, digest timer at 07:05, prune timer at 08:30. Server setup for a fresh Ubuntu host is
+minutes, digest timer at 07:05. Nothing is deleted unless you run `prune` yourself. Server setup for a fresh Ubuntu host is
 `scripts/bootstrap_canary.sh`. Both are idempotent.
 
 - [docs/oracle-cloud.md](docs/oracle-cloud.md) for the Oracle Cloud Always Free walkthrough,
@@ -174,6 +191,13 @@ Three guards around the model output:
    rejected, and the `digests` table keeps each attempt with its reason. From the second
    template day in a row the message carries a warning and `probe` fails.
 
+On a honeypot the raw commands never reach the model. Fixed patterns in
+[`logkompass/story.py`](logkompass/story.py) turn them into sentences written there, and only
+short, plain user names and passwords that came from two or more addresses are quoted, plus a
+fixed list of known service names such as "minecraft". Each line of the answer is then checked against the facts for that line: quoted strings, numbers,
+which count belongs to which name, and topics such as Telegram or crypto mining. Free wording
+around the facts is not checked.
+
 Attackers choose the usernames that end up in the prompt. Anything that is not a short,
 plain name is replaced by a placeholder first, and the prompt declares all strings data.
 
@@ -183,9 +207,11 @@ before they leave the host. With the local provider nothing leaves the network a
 
 ## Privacy and retention
 
-IP addresses are personal data under GDPR. Therefore: a daily timer runs `prune`, which
-deletes events and findings older than 90 full days (`retention_days`) and masks the IPv4
-addresses in older digest texts. Secrets exist only as `env:NAME` references, and the
+IP addresses are personal data under GDPR. The public honeypot has recorded since 27
+September 2026 and deletes nothing automatically at the moment. The tool can do it: `prune`
+deletes events and findings older than `retention_days` and masks the IPv4 addresses in older
+digest texts, but nothing runs it on its own. If you run this on your own server, choose a
+period you can justify and schedule it. Secrets exist only as `env:NAME` references, and the
 database is in `.gitignore`.
 
 The public honeypot dashboard shows full source addresses of the loudest attackers. They

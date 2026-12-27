@@ -52,10 +52,12 @@ chmod 640 "$ETC_DIR/env"
 
 log "systemd units"
 install -m 644 "$APP_DIR/systemd/"logkompass-*.service "$APP_DIR/systemd/"logkompass-*.timer /etc/systemd/system/
+# Older versions had a daily job that deleted old events. Take it off servers that still have it.
+systemctl disable --now logkompass-prune.timer 2>/dev/null || true
+rm -f /etc/systemd/system/logkompass-prune.service /etc/systemd/system/logkompass-prune.timer
 systemctl daemon-reload
 systemctl enable --now logkompass-collect.timer
 systemctl enable --now logkompass-digest.timer
-systemctl enable --now logkompass-prune.timer
 
 log "probe"
 sudo -u logkompass "$APP_DIR/.venv/bin/logkompass" --config "$ETC_DIR/config.toml" probe --skip-model || true

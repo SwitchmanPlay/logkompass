@@ -395,6 +395,14 @@ class Store:
         ).fetchall()
         return [_row_to_event(row) for row in rows]
 
+    def distinct_commands_between(self, start: str, end: str, length: int) -> list[str]:
+        rows = self.conn.execute(
+            "SELECT DISTINCT substr(command, 1, ?) AS command FROM events INDEXED BY idx_events_ts"
+            " WHERE ts >= ? AND ts < ? AND command IS NOT NULL",
+            (length, start, end),
+        ).fetchall()
+        return [row["command"] for row in rows]
+
     def events_on_day(self, day: str) -> list[Event]:
         start, end = day_bounds(day)
         return self.events_between(start, end)

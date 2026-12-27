@@ -15,6 +15,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from . import story as honeypot
 from .grounding import find_problem
 from .llm import Attempt, LlmClient, LlmError
 from .util import REASONING_RE, iso, mask_text, now_utc
@@ -217,6 +218,39 @@ def failure_notice(attempts: list[Attempt]) -> str:
     return f"[template fallback: {', '.join(parts)}]"
 
 
+def _briefing(aggregate: dict):
+    """Prompt, check, parser and template: a story for a honeypot, a summary otherwise."""
+    story = aggregate.get("story")
+    if story:
+
+        def check_story(text: str) -> tuple[bool, str]:
+            lines = honeypot.answer_lines(text)
+            if lines is None:
+                return False, "not exactly four lines"
+            problem = honeypot.find_story_problem(story, lines)
+            return (False, problem) if problem else (True, "ok")
+
+        return (
+            honeypot.SYSTEM_PROMPT,
+            honeypot.build_prompt(story),
+            check_story,
+            lambda text: honeypot.label(honeypot.answer_lines(text) or []),
+            lambda: honeypot.render_story(story),
+        )
+
+    def check_summary(text: str) -> tuple[bool, str]:
+        lines = five_lines(text)
+        return validate(aggregate, lines) if lines else (False, "fewer than five lines")
+
+    return (
+        SYSTEM_PROMPT,
+        build_user_prompt(aggregate),
+        check_summary,
+        lambda text: five_lines(text) or [],
+        lambda: render_template(aggregate),
+    )
+
+
 def make_digest(
     aggregate: dict,
     client: LlmClient | None = None,
@@ -226,27 +260,23 @@ def make_digest(
     host = str(aggregate.get("host", "unknown"))
     status, notice = "disabled", DISABLED_NOTICE
     attempts: list[Attempt] = []
+    system, prompt, check, read, template = _briefing(aggregate)
 
     if client is not None:
 
         def _accept(text: str) -> tuple[bool, str]:
-            lines = five_lines(text)
-            if lines is None:
-                return False, "fewer than five lines"
             try:
-                return validate(aggregate, lines)
+                return check(text)
             except Exception as error:  # noqa: BLE001 - a bug here must not cost the digest
                 return False, f"the check itself failed: {type(error).__name__}: {error}"
 
         try:
-            result = client.complete(
-                SYSTEM_PROMPT, build_user_prompt(aggregate), accept=_accept
-            )
+            result = client.complete(system, prompt, accept=_accept)
             is_local = any(name in result.provider for name in local_provider_names)
             return DigestResult(
                 day=day,
                 host=host,
-                lines=five_lines(result.text) or [],  # never empty, _accept checked it
+                lines=read(result.text),  # never empty, _accept checked it
                 path="local_llm" if is_local else "cloud_llm",
                 provider=result.provider,
                 model=result.model,
@@ -261,7 +291,7 @@ def make_digest(
     return DigestResult(
         day=day,
         host=host,
-        lines=render_template(aggregate),
+        lines=template(),
         path="template_fallback",
         notice=notice,
         status=status,
@@ -283,7 +313,9 @@ def format_message(result: DigestResult, mask: bool = False) -> str:
     parts = [header, ""]
     if result.notice:
         parts.append(result.notice)
-    parts.extend(result.lines)
+    # Labelled lines are paragraphs, so they get some air on a phone.
+    story = result.lines[0].startswith(f"{honeypot.LABELS[0]}: ") if result.lines else False
+    parts.extend(["\n\n".join(result.lines)] if story else result.lines)
     parts.append("")
     if result.used_model:
         seconds = (result.latency_ms or 0) / 1000
