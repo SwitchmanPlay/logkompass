@@ -1,0 +1,19 @@
+[Unit]
+Description=LogKompass: mask IP addresses older than 12 months in Cowrie's log files
+ConditionPathIsDirectory=/home/cowrie/cowrie/var/log/cowrie
+
+[Service]
+Type=oneshot
+# The files belong to cowrie. The script is a root-owned copy, so neither user can change it.
+User=cowrie
+Group=cowrie
+ExecStart=/usr/bin/python3 -I /usr/local/lib/logkompass/masking.py /home/cowrie/cowrie/var/log/cowrie
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3600
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/home/cowrie/cowrie/var/log/cowrie

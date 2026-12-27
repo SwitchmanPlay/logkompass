@@ -55,9 +55,12 @@ install -m 644 "$APP_DIR/systemd/"logkompass-*.service "$APP_DIR/systemd/"logkom
 # Older versions had a daily job that deleted old events. Take it off servers that still have it.
 systemctl disable --now logkompass-prune.timer 2>/dev/null || true
 rm -f /etc/systemd/system/logkompass-prune.service /etc/systemd/system/logkompass-prune.timer
+install -D -o root -g root -m 644 "$APP_DIR/logkompass/masking.py" /usr/local/lib/logkompass/masking.py
 systemctl daemon-reload
 systemctl enable --now logkompass-collect.timer
 systemctl enable --now logkompass-digest.timer
+systemctl enable --now logkompass-mask.timer
+systemctl enable --now logkompass-masklogs.timer
 
 log "probe"
 sudo -u logkompass "$APP_DIR/.venv/bin/logkompass" --config "$ETC_DIR/config.toml" probe --skip-model || true

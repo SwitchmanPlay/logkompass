@@ -1,0 +1,19 @@
+[Unit]
+Description=LogKompass: mask IP addresses older than 12 months in the database
+
+[Service]
+Type=oneshot
+User=logkompass
+Group=logkompass
+EnvironmentFile=-/etc/logkompass/env
+WorkingDirectory=/opt/logkompass
+ExecStart=/opt/logkompass/.venv/bin/logkompass --config /etc/logkompass/config.toml mask
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3600
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/logkompass

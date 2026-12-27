@@ -1,4 +1,4 @@
-"""Command line interface: collect | rules | aggregate | digest | probe | stats | prune."""
+"""Command line interface: collect | rules | aggregate | digest | probe | stats | mask | prune."""
 
 from __future__ import annotations
 
@@ -275,6 +275,16 @@ def cmd_prune(args) -> int:
     return 0
 
 
+def cmd_mask(args) -> int:
+    _, store = load(args)
+    try:
+        result = store.mask_old_ips()
+    finally:
+        store.close()
+    emit(result)
+    return 0
+
+
 def positive_int(text: str) -> int:
     value = int(text)
     if value < 1:
@@ -319,6 +329,10 @@ def build_parser() -> argparse.ArgumentParser:
     stats = sub.add_parser("stats", help="totals, parse rate, top talkers")
     stats.add_argument("--mask", action="store_true")
     stats.set_defaults(func=cmd_stats)
+
+    sub.add_parser("mask", help="mask IP addresses older than 12 months, keep everything else").set_defaults(
+        func=cmd_mask
+    )
 
     prune = sub.add_parser("prune", help="delete events older than the retention window")
     prune.add_argument("--days", type=positive_int, help="default: retention_days")

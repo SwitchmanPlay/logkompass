@@ -45,7 +45,8 @@ flowchart LR
 - **Isolation.** The sensor lives in its own cloud network, separate from any real
   infrastructure. Even a (rare) Cowrie escape reaches only a disposable free VM.
 - **Automation.** `systemd` timers run collection every 15 minutes and the digest
-  daily. Nothing is deleted automatically.
+  daily. No event is deleted automatically. Full IP addresses are kept for 12 months, then
+  a nightly job masks their last part.
 - **Honest briefings.** The dashboard shows which model wrote a briefing, or that none
   did. The exact reason is stored since 26 December 2026. Between 19 October and 23 December 2026 it was the template
   every day, see the [case study](case-study.md#what-went-wrong-68-days-without-ai).
